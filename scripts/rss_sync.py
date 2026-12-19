@@ -128,7 +128,12 @@ def parse(data):
             date = ""
         url = f"https://m.blog.naver.com/{key}"
         raw = item.findtext("description","")
-        kind = infer_kind(title + " " + clean(raw)[:1500])
+        if any(word in title for word in ("김밥","양꼬치","냉삼","곱창","초밥","부대찌개","피자","냉면","국수","샤브","코다리","면옥","뒷고기","화로구이","스파게티","타코","쿠우쿠우","스시")):
+            kind="맛집"
+        elif any(word in title for word in ("카페","커피","크레페","수제모찌","디저트","베이커리")):
+            kind="카페"
+        else:
+            kind = infer_kind(title + " " + clean(raw)[:1500])
         post = {"id":key,"title":title,"url":url,"date":date,"kind":kind,"location_status":"unlocated"}
         explicit = places_from_markup(raw) + places_from_markup(item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded",""))
         # A GeoRSS point is a location explicitly attached by the publisher, not a guessed POI.
@@ -148,6 +153,7 @@ def parse(data):
 
 def sync(path=Path("dist/places.json")):
     existing = json.loads(path.read_text(encoding="utf-8"))
+    seeds = json.loads(path.with_name("matched-places.json").read_text(encoding="utf-8"))["places"]
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     try:
         posts, places = parse(fetch())
@@ -155,16 +161,25 @@ def sync(path=Path("dist/places.json")):
         existing["sync_status"]="unavailable"
         existing["checked_at"]=now
         existing["sync_detail"]="HTTP "+str(exc.code) if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+        existing["places"]=existing.get("places") or seeds
         print("RSS unavailable:", existing["sync_detail"])
     else:
         # Display the published current feed only: do not infer deleted or older posts.
         existing["posts"]=sorted(posts,key=lambda x:(x["date"],x["id"]),reverse=True)
-        existing["places"]=sorted(places,key=lambda x:(x["date"],x["name"]),reverse=True)
+        explicit_urls={p["url"] for p in places}
+        matches=[p for p in seeds if p["url"] not in explicit_urls]
+        candidate_urls={p["url"] for p in matches}
+        for post in posts:
+            if post["url"] in candidate_urls and post["location_status"]=="unlocated":
+                post["location_status"]="candidate"
+                post["kind"]="맛집"
+        existing["posts"]=sorted(posts,key=lambda x:(x["date"],x["id"]),reverse=True)
+        existing["places"]=sorted(places+matches,key=lambda x:(x["date"],x["name"]),reverse=True)
         existing["sync_status"]="ok"
         existing["checked_at"]=now
         existing["updated_at"]=now
         existing["sync_detail"]=""
-        print(f"RSS: {len(posts)} posts, {len(places)} explicit locations")
+        print(f"RSS: {len(posts)} posts, {len(places)} explicit locations, {len(matches)} externally sourced place candidates")
     validate(existing)
     tmp=path.with_suffix(".tmp")
     tmp.write_text(json.dumps(existing, ensure_ascii=False, indent=2)+"\n",encoding="utf-8")

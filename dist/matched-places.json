@@ -1,0 +1,68 @@
+{
+  "places": [
+    {
+      "name": "호랭이양꼬치 홍대점",
+      "region": "서울 마포구",
+      "address": "서울 마포구 어울마당로 92",
+      "lat": 37.5531365,
+      "lng": 126.9220066,
+      "kind": "맛집",
+      "category": "양꼬치",
+      "url": "https://m.blog.naver.com/zazenna0113/224485146909",
+      "date": "2026-11-27",
+      "work": "",
+      "evidence": "상호명이 일치하는 위치 후보입니다. 원문 지점은 미확인입니다.",
+      "candidate": true,
+      "coordinate_source": "https://findby.co.kr/details/04040-114403113015-st-652becb04e0223ae18fe16cd",
+      "address_source": "https://www.diningcode.com/profile.php?rid=zDSMZI6sSy8z"
+    },
+    {
+      "name": "일차는냉삼",
+      "region": "서울 강동구",
+      "address": "서울 강동구 천중로53길 6",
+      "lat": 37.5409878,
+      "lng": 127.1454657,
+      "kind": "맛집",
+      "category": "고깃집",
+      "url": "https://m.blog.naver.com/zazenna0113/224497397504",
+      "date": "2026-11-29",
+      "work": "",
+      "evidence": "상호명이 일치하는 위치 후보입니다. 원문 지점은 미확인입니다.",
+      "candidate": true,
+      "coordinate_source": "https://findby.co.kr/details/05304-117404172359-st-652b070c8c641f9e38871cda",
+      "address_source": "https://www.diningcode.com/profile.php?rid=ISJCbrDg92dP"
+    },
+    {
+      "name": "길소뜸곱창",
+      "region": "서울 강동구",
+      "address": "서울 강동구 양재대로116길 19",
+      "lat": 37.5385831,
+      "lng": 127.1415777,
+      "kind": "맛집",
+      "category": "곱창",
+      "url": "https://m.blog.naver.com/zazenna0113/224442305390",
+      "date": "2026-10-15",
+      "work": "",
+      "evidence": "상호명이 일치하는 위치 후보입니다. 원문 지점은 미확인입니다.",
+      "candidate": true,
+      "coordinate_source": "https://findby.co.kr/details/05343-117404172235-st-652b070d8c641f9e38871d55",
+      "address_source": "https://www.diningcode.com/profile.php?rid=d7L9E6kh9Jvm"
+    },
+    {
+      "name": "현우네 양꼬치 본점",
+      "region": "서울 강동구",
+      "address": "서울 강동구 상일로5길 13",
+      "lat": 37.548871,
+      "lng": 127.1722982,
+      "kind": "맛집",
+      "category": "양꼬치",
+      "url": "https://m.blog.naver.com/zazenna0113/224436219261",
+      "date": "2026-10-09",
+      "work": "",
+      "evidence": "상호명이 일치하는 위치 후보입니다. 원문 지점은 미확인입니다.",
+      "candidate": true,
+      "coordinate_source": "https://ko.findby.co.kr/details/05283-117404172156-st-652b07d68c641f9e3887e354",
+      "address_source": "https://www.tabling.co.kr/place/677ccde166de5f069881e18f"
+    }
+  ]
+}
