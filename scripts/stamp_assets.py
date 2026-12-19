@@ -16,3 +16,8 @@ css_name = stamped("style.css", (root / "style.css").read_bytes())
 index = root / "index.html"
 index.write_text(index.read_text(encoding="utf-8").replace("./app.js", "./" + js_name).replace("./style.css", "./" + css_name), encoding="utf-8")
 print(f"Versioned static assets: {js_name}, {css_name}, {data_name}")
+
+theme_name = stamped("theme.js", (root / "theme.js").read_bytes())
+for detail in root.glob("posts/*/index.html"):
+    page=detail.read_text(encoding="utf-8").replace("../../style.css", "../../"+css_name).replace("../../theme.js", "../../"+theme_name)
+    detail.write_text(page, encoding="utf-8")

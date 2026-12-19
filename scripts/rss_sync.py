@@ -41,6 +41,48 @@ def fetch():
 def clean(s):
     return html.unescape(re.sub(r"<[^>]+>", "", s or "")).strip()
 
+class PreviewText(HTMLParser):
+    """Collect readable text only. Never render the publisher's HTML."""
+    BLOCKED = {"script","style","iframe","video","audio","object","embed","noscript","svg"}
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.skip = 0
+        self.parts = []
+    def handle_starttag(self, tag, attrs):
+        if tag in self.BLOCKED:
+            self.skip += 1
+        elif not self.skip and tag in {"p","div","br","li","section","article","h1","h2","h3"}:
+            self.parts.append(" ")
+    def handle_endtag(self, tag):
+        if tag in self.BLOCKED:
+            self.skip = max(0, self.skip - 1)
+        elif not self.skip and tag in {"p","div","li","section","article","h1","h2","h3"}:
+            self.parts.append(" ")
+    def handle_data(self, data):
+        if not self.skip:
+            self.parts.append(data)
+
+def make_preview(raw):
+    """Short excerpt for discovery; omit tiny posts rather than copying them whole."""
+    parser=PreviewText()
+    try:
+        parser.feed(raw or "")
+    except Exception:
+        return ""
+    plain=re.sub(r"https?://[^\s]+", "", "".join(parser.parts))
+    words=re.findall(r"\S+",plain)
+    if len(words)<8 or len(plain.strip())<30:
+        return ""
+    # At most 12 words and at most half of the supplied text; no full-body copy.
+    take=min(12,len(words)//2)
+    value=" ".join(words[:take])
+    limit=min(130,len(plain.strip())//2)
+    if len(value)>limit:
+        value=value[:limit].rsplit(" ",1)[0]
+    if not value.strip():
+        return ""
+    return value.strip()+"…"
+
 def coords(lat, lng):
     try:
         lat, lng = float(lat), float(lng)
@@ -134,7 +176,7 @@ def parse(data):
             kind="카페"
         else:
             kind = infer_kind(title + " " + clean(raw)[:1500])
-        post = {"id":key,"title":title,"url":url,"date":date,"kind":kind,"location_status":"unlocated"}
+        post = {"id":key,"title":title,"url":url,"date":date,"kind":kind,"location_status":"unlocated","preview":make_preview(raw)}
         explicit = places_from_markup(raw) + places_from_markup(item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded",""))
         # A GeoRSS point is a location explicitly attached by the publisher, not a guessed POI.
         pair = item.findtext(GEORSS+"point","").split()
