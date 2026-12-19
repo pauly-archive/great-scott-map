@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from rss_sync import parse
+from rss_sync import parse,source_profile
 
 class TestRss(unittest.TestCase):
     def test_only_source_and_explicit_point(self):
@@ -17,6 +17,11 @@ class TestRss(unittest.TestCase):
         self.assertEqual(len(places),1)
         self.assertEqual(places[0]["lat"],37.5)
         self.assertEqual(posts[1]["location_status"],"unlocated")
+    def test_source_profile_only_if_explicitly_syndicated(self):
+        good=b"<rss><channel><image><url>https://blogpfthumb-phinf.pstatic.net/example.png</url></image></channel></rss>"
+        self.assertEqual(source_profile(good),"https://blogpfthumb-phinf.pstatic.net/example.png")
+        self.assertEqual(source_profile(good.replace(b"blogpfthumb-phinf.pstatic.net",b"other.example")),"")
+        self.assertEqual(source_profile(b"<rss><channel/></rss>"),"")
     def test_html_not_feed(self):
         with self.assertRaises(ValueError):
             parse(b"<html></html>")

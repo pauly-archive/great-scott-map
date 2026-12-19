@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 import urllib.error
 import urllib.request
+import urllib.parse
 import xml.etree.ElementTree as ET
 
 from collect import BLOG_ID, infer_kind, post_identity
@@ -179,6 +180,23 @@ def places_from_markup(markup):
         found.append({"name": clean(obj["name"])[:200], "address": clean(address)[:200], "region": clean(region)[:100], "lat":xy[0],"lng":xy[1],"evidence":"RSS 구조화 장소 정보"})
     return found
 
+def source_profile(data):
+    # Use only the original profile image explicitly syndicated by the source feed.
+    # Never scrape the blog page or download/rehost the author's image.
+    if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+        return ""
+    try:
+        root = ET.fromstring(data)
+        url = root.findtext("./channel/image/url", "").strip()
+        parsed = urllib.parse.urlsplit(url)
+        if (parsed.scheme == "https" and parsed.hostname in {
+            "blogpfthumb-phinf.pstatic.net", "blogpfthumb-phinf.naver.net"
+        } and not parsed.username and not parsed.password and not parsed.port):
+            return url
+    except (ValueError, ET.ParseError):
+        pass
+    return ""
+
 def parse(data):
     if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
         raise ValueError("DTD not allowed")
@@ -229,7 +247,9 @@ def sync(path=Path("dist/places.json")):
     seeds = json.loads(path.with_name("matched-places.json").read_text(encoding="utf-8"))["places"]
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     try:
-        posts, places = parse(fetch())
+        feed = fetch()
+        posts, places = parse(feed)
+        profile = source_profile(feed)
     except (urllib.error.URLError, ValueError, ET.ParseError, OSError) as exc:
         existing["sync_status"]="unavailable"
         existing["checked_at"]=now
@@ -250,6 +270,8 @@ def sync(path=Path("dist/places.json")):
         existing["posts"]=sorted(posts,key=lambda x:(x["date"],x["id"]),reverse=True)
         combined={(p["name"],p["address"],p["lat"],p["lng"]):p for p in places+matches}
         existing["places"]=sorted(combined.values(),key=lambda x:(x["date"],x["name"]),reverse=True)
+        existing["source_profile"]=profile
+        print("RSS source profile:", "available" if profile else "not provided")
         existing["sync_status"]="ok"
         existing["checked_at"]=now
         existing["updated_at"]=now
