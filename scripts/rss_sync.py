@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 
 from collect import BLOG_ID, infer_kind, post_identity
 from validate_places import validate
+from place_lookup import public_names, enrich
 
 FEED = f"https://rss.blog.naver.com/{BLOG_ID}.xml"
 GEO = "{http://www.w3.org/2003/01/geo/wgs84_pos#}"
@@ -62,14 +63,18 @@ class PreviewText(HTMLParser):
         if not self.skip:
             self.parts.append(data)
 
-def make_preview(raw):
-    """Short excerpt for discovery; omit tiny posts rather than copying them whole."""
+def readable_text(raw):
+    """Extract readable feed text without displaying source HTML or embedded ads."""
     parser=PreviewText()
     try:
         parser.feed(raw or "")
     except Exception:
         return ""
-    plain=re.sub(r"https?://[^\s]+", "", "".join(parser.parts))
+    return re.sub(r"\s+", " ", re.sub(r"https?://[^\s]+", "", "".join(parser.parts))).strip()
+
+def make_preview(raw):
+    """Bounded excerpt; prefer a complete sentence instead of a cut-off fragment."""
+    plain=readable_text(raw)
     words=re.findall(r"\S+",plain)
     if len(words)<8 or len(plain.strip())<30:
         return ""
@@ -81,7 +86,31 @@ def make_preview(raw):
         value=value[:limit].rsplit(" ",1)[0]
     if not value.strip():
         return ""
-    return value.strip()+"…"
+    # Prefer a complete sentence when one fits within the excerpt limit.
+    sentence = re.match(r"^.+?[.!?。！？](?=\s|$)", value)
+    return (sentence.group(0) if sentence else value).strip().rstrip("…").rstrip()
+
+def extract_facts(raw):
+    """Publish only explicit factual fields, never an inferred rating or full text."""
+    plain = readable_text(raw)
+    facts = {}
+    # Five-star strings are common at the beginning of this blog's reviews.
+    stars = re.search(r"(?<![★☆])([★☆]{5})(?![★☆])", plain[:240])
+    if stars and "☆" * (5-stars[1].count("★")) == stars[1].lstrip("★"):
+        facts["rating"] = stars[1].count("★")
+    # Only explicit won amounts; no inference about what each price buys.
+    amounts = []
+    for m in re.finditer(r"(?<![\d,])([1-9]\d{0,2}(?:,\d{3})+|[1-9]\d{2,8})\s*원(?![가-힣])", plain):
+        value = int(m[1].replace(",", ""))
+        if value not in amounts:
+            amounts.append(value)
+        if len(amounts) == 8:
+            break
+    if amounts:
+        facts["amounts_krw"] = amounts
+    if re.search(r"스포일러\s*(?:주의|포함)|스포\s*(?:주의|포함)|결말\s*포함", plain):
+        facts["spoiler"] = True
+    return facts
 
 def coords(lat, lng):
     try:
@@ -132,7 +161,7 @@ def places_from_markup(markup):
     for obj in walk(parser.objects):
         typ = obj.get("@type", "")
         types = typ if isinstance(typ, list) else [typ]
-        if not any(t.rsplit("/",1)[-1] in {"Place","Restaurant","CafeOrCoffeeShop","MovieTheater","TouristAttraction","Museum","LocalBusiness","Hotel","FoodEstablishment","PerformingArtsTheater","Store"} for t in types if isinstance(t, str)):
+        if not any(t.rsplit("/",1)[-1] in {"Place","Restaurant","CafeOrCoffeeShop","MovieTheater","TouristAttraction","Museum","School","CollegeOrUniversity","EducationalOrganization","LocalBusiness","Hotel","FoodEstablishment","PerformingArtsTheater","Store"} for t in types if isinstance(t, str)):
             continue
         geo, address = obj.get("geo"), obj.get("address")
         if not isinstance(geo, dict) or not address or not isinstance(obj.get("name"), str):
@@ -174,9 +203,11 @@ def parse(data):
             kind="맛집"
         elif any(word in title for word in ("카페","커피","크레페","수제모찌","디저트","베이커리")):
             kind="카페"
+        elif any(word in title for word in ("JLPT","필기시험","시험 후기","대학교","고사장")):
+            kind="교육"
         else:
             kind = infer_kind(title + " " + clean(raw)[:1500])
-        post = {"id":key,"title":title,"url":url,"date":date,"kind":kind,"location_status":"unlocated","preview":make_preview(raw)}
+        post = {"id":key,"title":title,"url":url,"date":date,"kind":kind,"location_status":"unlocated","preview":make_preview(raw),"facts":extract_facts(raw),"place_names":public_names(title,kind,readable_text(raw))}
         explicit = places_from_markup(raw) + places_from_markup(item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded",""))
         # A GeoRSS point is a location explicitly attached by the publisher, not a guessed POI.
         pair = item.findtext(GEORSS+"point","").split()
@@ -210,13 +241,15 @@ def sync(path=Path("dist/places.json")):
         existing["posts"]=sorted(posts,key=lambda x:(x["date"],x["id"]),reverse=True)
         explicit_urls={p["url"] for p in places}
         matches=[p for p in seeds if p["url"] not in explicit_urls]
+        matches += enrich(posts,places+matches)
         candidate_urls={p["url"] for p in matches}
         for post in posts:
             if post["url"] in candidate_urls and post["location_status"]=="unlocated":
                 post["location_status"]="candidate"
-                post["kind"]="맛집"
+                post["kind"]=next(p["kind"] for p in matches if p["url"]==post["url"])
         existing["posts"]=sorted(posts,key=lambda x:(x["date"],x["id"]),reverse=True)
-        existing["places"]=sorted(places+matches,key=lambda x:(x["date"],x["name"]),reverse=True)
+        combined={(p["name"],p["address"],p["lat"],p["lng"]):p for p in places+matches}
+        existing["places"]=sorted(combined.values(),key=lambda x:(x["date"],x["name"]),reverse=True)
         existing["sync_status"]="ok"
         existing["checked_at"]=now
         existing["updated_at"]=now

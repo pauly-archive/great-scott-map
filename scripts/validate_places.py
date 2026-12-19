@@ -4,7 +4,7 @@ import math
 from pathlib import Path
 from collect import post_identity
 
-KINDS = {"맛집", "카페", "영화", "여행", "문화", "기타"}
+KINDS = {"맛집", "카페", "영화", "여행", "문화", "교육", "기타"}
 
 def validate(data):
     assert isinstance(data["places"], list), "places must be an array"
