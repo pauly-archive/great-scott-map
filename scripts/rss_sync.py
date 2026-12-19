@@ -1,0 +1,174 @@
+"""Daily sync of the official public RSS feed; never opens individual blog pages.
+
+If source access is refused there is no retry or alternate request path. Only
+metadata and explicit, attributable location fields are published.
+"""
+import datetime as dt
+from email.utils import parsedate_to_datetime
+import html
+import json
+from html.parser import HTMLParser
+import math
+import re
+from pathlib import Path
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+
+from collect import BLOG_ID, infer_kind, post_identity
+from validate_places import validate
+
+FEED = f"https://rss.blog.naver.com/{BLOG_ID}.xml"
+GEO = "{http://www.w3.org/2003/01/geo/wgs84_pos#}"
+GEORSS = "{http://www.georss.org/georss}"
+MAX_BYTES = 5_000_000
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def fetch():
+    req = urllib.request.Request(FEED, headers={
+        "User-Agent": "GreatScottMap/1.1 (https://github.com/pauly-archive/great-scott-map; RSS reader)",
+        "Accept": "application/rss+xml, application/xml, text/xml",
+    })
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=25) as response:
+        data = response.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError("RSS too large")
+    return data
+
+def clean(s):
+    return html.unescape(re.sub(r"<[^>]+>", "", s or "")).strip()
+
+def coords(lat, lng):
+    try:
+        lat, lng = float(lat), float(lng)
+        if math.isfinite(lat) and math.isfinite(lng) and -85.05112878 <= lat <= 85.05112878 and -180 <= lng <= 180 and (lat or lng):
+            return lat, lng
+    except (TypeError, ValueError):
+        pass
+    return None
+
+class LinkedData(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.active = False
+        self.buffer = []
+        self.objects = []
+    def handle_starttag(self, tag, attrs):
+        if tag == "script" and dict(attrs).get("type", "").lower() == "application/ld+json":
+            self.active = True
+            self.buffer = []
+    def handle_data(self, data):
+        if self.active:
+            self.buffer.append(data)
+    def handle_endtag(self, tag):
+        if tag == "script" and self.active:
+            self.active = False
+            try:
+                self.objects.append(json.loads("".join(self.buffer)))
+            except (TypeError, ValueError):
+                pass
+
+def walk(obj):
+    if isinstance(obj, dict):
+        yield obj
+        for v in obj.values():
+            yield from walk(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from walk(v)
+
+def places_from_markup(markup):
+    parser = LinkedData()
+    try:
+        parser.feed(markup)
+    except Exception:
+        return []
+    found = []
+    for obj in walk(parser.objects):
+        typ = obj.get("@type", "")
+        types = typ if isinstance(typ, list) else [typ]
+        if not any(t.rsplit("/",1)[-1] in {"Place","Restaurant","CafeOrCoffeeShop","MovieTheater","TouristAttraction","Museum","LocalBusiness","Hotel","FoodEstablishment","PerformingArtsTheater","Store"} for t in types if isinstance(t, str)):
+            continue
+        geo, address = obj.get("geo"), obj.get("address")
+        if not isinstance(geo, dict) or not address or not isinstance(obj.get("name"), str):
+            continue
+        xy = coords(geo.get("latitude"), geo.get("longitude"))
+        if not xy:
+            continue
+        if isinstance(address, dict):
+            region = " ".join(str(address.get(k,"")) for k in ("addressRegion","addressLocality")).strip()
+            address = " ".join(str(address.get(k,"")) for k in ("addressRegion","addressLocality","streetAddress")).strip()
+        else:
+            region = str(address).split()[0] if str(address).split() else ""
+        if not isinstance(address, str) or not address.strip() or not region:
+            continue
+        found.append({"name": clean(obj["name"])[:200], "address": clean(address)[:200], "region": clean(region)[:100], "lat":xy[0],"lng":xy[1],"evidence":"RSS 구조화 장소 정보"})
+    return found
+
+def parse(data):
+    if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+        raise ValueError("DTD not allowed")
+    root = ET.fromstring(data)
+    if root.tag != "rss" or root.find("channel") is None:
+        raise ValueError("Not RSS")
+    posts, places = {}, {}
+    for item in root.findall("./channel/item"):
+        key = post_identity(item.findtext("link",""))
+        if not key:
+            continue
+        title = clean(item.findtext("title",""))[:300]
+        if not title:
+            continue
+        try:
+            date = parsedate_to_datetime(item.findtext("pubDate","")).date().isoformat()
+        except (ValueError, TypeError, AttributeError):
+            date = ""
+        url = f"https://m.blog.naver.com/{key}"
+        raw = item.findtext("description","")
+        kind = infer_kind(title + " " + clean(raw)[:1500])
+        post = {"id":key,"title":title,"url":url,"date":date,"kind":kind,"location_status":"unlocated"}
+        explicit = places_from_markup(raw) + places_from_markup(item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded",""))
+        # A GeoRSS point is a location explicitly attached by the publisher, not a guessed POI.
+        pair = item.findtext(GEORSS+"point","").split()
+        xy = coords(*pair) if len(pair)==2 else coords(item.findtext(GEO+"lat"),item.findtext(GEO+"long"))
+        if xy and not explicit:
+            explicit.append({"name":title[:200],"address":"RSS에 공개된 위치 좌표", "region":"지역 미상","lat":xy[0],"lng":xy[1],"evidence":"RSS 게시글 좌표"})
+        for place in explicit:
+            if not place["name"]:
+                continue
+            row = {**place,"kind":kind,"category":"","url":url,"date":date,"work":""}
+            ident = tuple(row[k] for k in ("name","address","lat","lng"))
+            places[ident] = row
+            post["location_status"] = "located"
+        posts[key] = post
+    return list(posts.values()), list(places.values())
+
+def sync(path=Path("dist/places.json")):
+    existing = json.loads(path.read_text(encoding="utf-8"))
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    try:
+        posts, places = parse(fetch())
+    except (urllib.error.URLError, ValueError, ET.ParseError, OSError) as exc:
+        existing["sync_status"]="unavailable"
+        existing["checked_at"]=now
+        existing["sync_detail"]="HTTP "+str(exc.code) if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+        print("RSS unavailable:", existing["sync_detail"])
+    else:
+        # Display the published current feed only: do not infer deleted or older posts.
+        existing["posts"]=sorted(posts,key=lambda x:(x["date"],x["id"]),reverse=True)
+        existing["places"]=sorted(places,key=lambda x:(x["date"],x["name"]),reverse=True)
+        existing["sync_status"]="ok"
+        existing["checked_at"]=now
+        existing["updated_at"]=now
+        existing["sync_detail"]=""
+        print(f"RSS: {len(posts)} posts, {len(places)} explicit locations")
+    validate(existing)
+    tmp=path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(existing, ensure_ascii=False, indent=2)+"\n",encoding="utf-8")
+    tmp.replace(path)
+
+if __name__ == "__main__":
+    sync()

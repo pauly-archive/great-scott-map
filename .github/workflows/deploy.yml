@@ -1,4 +1,4 @@
-name: Deploy GitHub Pages
+name: Sync RSS and deploy GitHub Pages
 on:
   push:
     branches: [main]
@@ -7,6 +7,8 @@ on:
       - 'scripts/**'
       - 'tests/**'
       - '.github/workflows/deploy.yml'
+  schedule:
+    - cron: '0 0 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,11 +25,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Validate site
+      - name: Validate code
         run: |
           python3 -m unittest discover -s tests
-          python3 scripts/validate_places.py
           node --check dist/app.js
+      - name: Sync public RSS metadata
+        run: python3 scripts/rss_sync.py
+      - name: Validate data
+        run: python3 scripts/validate_places.py
+      - name: Keep last published site on scheduled RSS failure
+        if: github.event_name == 'schedule'
+        run: |
+          python3 -c "import json,sys; sys.exit(0 if json.load(open('dist/places.json'))['sync_status']=='ok' else 1)"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
