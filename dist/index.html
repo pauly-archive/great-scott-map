@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Great Scott 지도</title><meta name="description" content="Great Scott 블로그의 실제 장소를 장르별로 탐색합니다.">
+<link rel="stylesheet" href="./style.css"></head>
+<body>
+<header><div class="header-inner"><h1>Great Scott 지도</h1><div class="header-actions"><a href="https://m.blog.naver.com/zazenna0113" target="_blank" rel="noopener noreferrer">원본 블로그</a><label for="theme">테마</label><select id="theme"><option value="system">시스템</option><option value="light">라이트</option><option value="dark">다크</option></select></div></div></header>
+<main>
+<section class="toolbar" aria-label="지도 설정"><div class="toolbar-row"><label class="field search"><span>검색</span><input id="query" type="search" placeholder="상호명, 지역, 영화 제목 등을 검색합니다." aria-label="장소 검색"></label><label class="field"><span>장르</span><select id="category"><option value="">전체</option><option>맛집</option><option>카페</option><option>영화</option><option>여행</option><option>문화</option><option>기타</option></select></label><label class="field"><span>지역</span><select id="region"><option value="">전체</option></select></label><button id="clearFilter">초기화</button></div>
+<div class="legend" aria-label="장르별 지도 색상">
+<button data-kind="맛집" class="legend-item" aria-pressed="false"><span class="swatch"></span>맛집</button>
+<button data-kind="카페" class="legend-item" aria-pressed="false"><span class="swatch"></span>카페</button>
+<button data-kind="영화" class="legend-item" aria-pressed="false"><span class="swatch"></span>영화</button>
+<button data-kind="여행" class="legend-item" aria-pressed="false"><span class="swatch"></span>여행</button>
+<button data-kind="문화" class="legend-item" aria-pressed="false"><span class="swatch"></span>문화</button>
+<button data-kind="기타" class="legend-item" aria-pressed="false"><span class="swatch"></span>기타</button>
+</div></section>
+<section class="workspace">
+<section class="map-panel" aria-label="장소 지도">
+<div id="map" tabindex="0" role="region" aria-label="지도: 방향키로 이동하고 더하기 또는 빼기로 확대 축소합니다."><div id="tiles"></div><div id="pins"></div></div>
+<div class="map-top"><span id="mapStatus">등록된 장소가 없습니다.</span><span id="selection"></span></div>
+<div class="zoom"><button id="plus" aria-label="지도 확대">+</button><button id="minus" aria-label="지도 축소">−</button><button id="resetMap">전체</button></div>
+<div class="map-legend">드래그하여 이동하고 스크롤로 확대합니다.</div>
+<a class="attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+</section>
+<aside class="sidebar"><div class="side-head"><h2>장소 목록</h2><span id="count">0개 장소</span></div><div id="list" class="places" aria-live="polite"></div><div class="side-foot"><span>전체 <strong id="total">0</strong>개</span><span>지역 <strong id="regionCount">0</strong>개</span></div></aside>
+</section>
+<section class="note" aria-label="데이터 상태"><strong>데이터 상태</strong><p id="dataStatus">확인된 장소가 아직 없습니다. 블로그 원문과 위치가 확인된 장소를 등록합니다.</p><p id="syncStatus">일일 수집은 네이버 공식 검색 API 인증 설정 후 실행됩니다.</p><p id="message" role="status" aria-live="polite" hidden></p></section>
+<section class="manage"><details id="editor"><summary>장소 등록 및 파일 관리</summary><p>확인한 장소를 추가합니다. 브라우저에 직접 등록한 장소는 현재 기기에 저장됩니다.</p><div class="importbar"><button id="importBtn">JSON 가져오기</button><button id="exportBtn">JSON 내보내기</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
+<form id="placeForm"><div class="form-grid"><label>장소명<input name="name" required maxlength="100" placeholder="장소 또는 영화관 이름"></label><label>지역<input name="region" required maxlength="50" placeholder="예: 서울 종로구"></label><label>장르<select name="kind" required><option>맛집</option><option>카페</option><option>영화</option><option>여행</option><option>문화</option><option>기타</option></select></label><label>세부 분류<input name="category" maxlength="50" placeholder="예: 한식, 촬영지"></label><label class="wide">주소<input name="address" required maxlength="200" placeholder="도로명 주소"></label><label>위도<input name="lat" required type="number" min="-85.05112878" max="85.05112878" step="any" placeholder="37.5"></label><label>경도<input name="lng" required type="number" min="-180" max="180" step="any" placeholder="127.0"></label><label class="wide">원본 게시글 URL<input name="url" required type="url" placeholder="https://m.blog.naver.com/zazenna0113/…"></label><label>게시일 (선택)<input name="date" type="date"></label><label>관련 작품명 (선택)<input name="work" maxlength="100" placeholder="영화 제목 등"></label></div><p id="formError" class="error" role="alert"></p><button type="submit" class="primary">등록</button></form></details><details><summary>출처 및 수집 방식</summary><p>이 지도는 Great Scott 블로그에서 확인한 장소만 표시합니다. 블로그와 공식 제휴 관계는 없습니다. 게시글 원문을 복제하지 않으며, 링크로 연결합니다. 영화 리뷰에 실제 장소가 나오지 않으면 지도에 표시하지 않습니다.</p><p>검색 API로 수집된 게시글 후보는 원문과 좌표를 확인한 후 반영합니다. 검색 API는 전체 게시글 목록을 보장하지 않습니다.</p></details></section>
+</main>
+<script src="./app.js" defer></script></body></html>
