@@ -27,10 +27,7 @@ def render(post, places, previous=None, following=None):
         items = []
         for place in linked:
             detail = "상호명 기반 위치 후보입니다. 원문 지점은 미확인입니다." if place.get("candidate") else "RSS에 공개된 위치입니다."
-            from urllib.parse import quote
-            query = quote(place["name"] + " " + place["address"])
-            kakao = "https://map.kakao.com/link/map/" + quote(place["name"]) + "," + str(place["lat"]) + "," + str(place["lng"])
-            items.append(f'<div class="detail-location"><h3>{esc(place["name"])}</h3><p>{esc(place["address"])}</p><p class="muted">{detail}</p><div class="links"><a href="https://map.naver.com/p/search/{query}" target="_blank" rel="noopener noreferrer">네이버 지도</a><a href="{esc(kakao)}" target="_blank" rel="noopener noreferrer">카카오맵</a></div></div>')
+            items.append(f'<div class="detail-location"><h3>{esc(place["name"])}</h3><p>{esc(place["address"])}</p><p class="muted">{detail}</p><div class="links"><a href="../../?place={post_number(post)}#map">지도에서 보기</a></div></div>')
         locations = '<section class="detail-box"><h2>관련 장소</h2>' + "".join(items) + '</section>'
     nav = []
     if previous:

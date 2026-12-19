@@ -37,6 +37,10 @@ jobs:
         if: github.event_name == 'schedule'
         run: |
           python3 -c "import json,sys; sys.exit(0 if json.load(open('dist/places.json'))['sync_status']=='ok' else 1)"
+      - name: Configure optional map provider
+        env:
+          KAKAO_MAP_JS_KEY: ${{ vars.KAKAO_MAP_JS_KEY }}
+        run: python3 scripts/map_config.py
       - name: Generate RSS detail pages
         run: python3 scripts/post_pages.py
       - name: Version static assets

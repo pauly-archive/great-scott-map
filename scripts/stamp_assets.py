@@ -10,7 +10,8 @@ def stamped(name, data):
     return output
 
 data_name = stamped("places.json", (root / "places.json").read_bytes())
-js = (root / "app.js").read_text(encoding="utf-8").replace("./places.json", "./" + data_name)
+config_name = stamped("map-config.json", (root / "map-config.json").read_bytes())
+js = (root / "app.js").read_text(encoding="utf-8").replace("./places.json", "./" + data_name).replace("./map-config.json", "./" + config_name)
 js_name = stamped("app.js", js.encode("utf-8"))
 css_name = stamped("style.css", (root / "style.css").read_bytes())
 index = root / "index.html"
