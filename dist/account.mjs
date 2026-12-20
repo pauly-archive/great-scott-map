@@ -1,0 +1,420 @@
+import { APP, OWNER_KEY, onLocalChange, replaceLocal, owner, recordPrefix, records, selectOwner, validateRecords, progressKey, validPersonal } from "./record-scope.mjs";
+const API_BASE = "https://pauly-api.pauly1234.workers.dev";
+const GOOGLE_CLIENT_ID = "297174594193-r6801jnhgkg6turee9nhutbdujpsqc5s.apps.googleusercontent.com";
+const GSI_SRC = "https://accounts.google.com/gsi/client?hl=ko";
+const TOKEN_KEY = `${APP}:id-token`;
+const CLOUD_KEY = "cloud";
+const RECORD_URL = `${API_BASE}/api/v1/projects/${APP}/records/data`;
+const LOCAL_ONLY = /* @__PURE__ */ new Set(["theme", CLOUD_KEY, "sync-meta"]);
+function readClaims(token) {
+  try {
+    const p = token.split(".")[1];
+    const bin = atob(p.replace(/-/g, "+").replace(/_/g, "/"));
+    const json = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    return {
+      exp: typeof json.exp === "number" ? json.exp : null,
+      email: typeof json.email === "string" ? json.email : "",
+      name: typeof json.name === "string" ? json.name : ""
+    };
+  } catch {
+    return { exp: null, email: "", name: "" };
+  }
+}
+const isIdItem = (x) => !!x && typeof x === "object" && !Array.isArray(x) && (typeof x.id === "string" || typeof x.id === "number");
+function mergeData(local, remote) {
+  const out = { ...remote, ...local };
+  for (const k of Object.keys(local)) {
+    const a = local[k];
+    const b = remote[k];
+    if (Array.isArray(a) && Array.isArray(b) && a.every(isIdItem) && b.every(isIdItem)) {
+      const seen = new Set(a.map((x) => String(x.id)));
+      out[k] = [...a, ...b.filter((x) => !seen.has(String(x.id)))];
+    }
+  }
+  return out;
+}
+const sameData = (a, b) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([x], [y]) => x < y ? -1 : x > y ? 1 : 0));
+function planSync(local, remote, lastRev, unchanged = false) {
+  if (!remote) return { action: lastRev === null ? "upload" : "conflict", data: local };
+  if (sameData(local, remote.data)) return { action: "none", data: local };
+  if (lastRev === remote.version) return { action: "upload", data: local };
+  if (unchanged || lastRev === null && Object.keys(local).length === 0) return { action: "download", data: remote.data };
+  return { action: "conflict", data: local };
+}
+async function fingerprint(data) {
+  const value = JSON.stringify(sortKeys(data));
+  if (!crypto.subtle) return value;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+const snapshot = () => records();
+class AuthExpired extends Error {
+}
+async function api(token, init, fetcher) {
+  const headers = { Authorization: `Bearer ${token}` };
+  if (init.body) headers["Content-Type"] = "application/json";
+  if (init.ifMatch !== void 0) headers["If-Match"] = `"${init.ifMatch}"`;
+  if (init.createOnly) headers["If-None-Match"] = "*";
+  let res;
+  try {
+    res = await fetcher(RECORD_URL, { method: init.method, body: init.body, headers });
+  } catch {
+    throw new Error("\uC11C\uBC84\uC5D0 \uC5F0\uACB0\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC774 \uBE0C\uB77C\uC6B0\uC800\uC758 \uAE30\uB85D\uC740 \uADF8\uB300\uB85C \uB0A8\uC544 \uC788\uC2B5\uB2C8\uB2E4.");
+  }
+  if (res.status === 401) throw new AuthExpired("\uB85C\uADF8\uC778\uC774 \uB9CC\uB8CC\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC5F0\uACB0\uD574 \uC8FC\uC138\uC694.");
+  return res;
+}
+async function readRemote(token, fetcher = fetch) {
+  const res = await api(token, { method: "GET" }, fetcher);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("\uC11C\uBC84\uC5D0\uC11C \uAE30\uB85D\uC744 \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+  const j = await res.json();
+  if (!Number.isSafeInteger(j.data.version) || j.data.version < 1) throw new Error("\uC11C\uBC84 \uBC84\uC804\uC774 \uC62C\uBC14\uB974\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.");
+  return { version: j.data.version, data: validateRecords(j.data.value?.data) };
+}
+async function writeRemote(token, data, baseVersion, fetcher = fetch) {
+  const body = JSON.stringify({ app: APP, savedAt: (/* @__PURE__ */ new Date()).toISOString(), data });
+  const res = await api(token, { method: "PUT", body, ifMatch: baseVersion ?? void 0, createOnly: baseVersion === null }, fetcher);
+  if (res.status === 409) return null;
+  if (!res.ok) throw new Error(res.status === 413 ? "\uAE30\uB85D\uC774 \uB108\uBB34 \uCEE4\uC11C \uC62C\uB9AC\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4." : "\uC11C\uBC84\uC5D0 \uAE30\uB85D\uC744 \uC62C\uB9AC\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+  return (await res.json()).data.version;
+}
+const OFF = { enabled: false, email: "", name: "", lastRev: null, lastFingerprint: null, lastSyncedAt: null, status: "off", error: "" };
+function loadToken() {
+  try {
+    const raw = sessionStorage.getItem(TOKEN_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (!saved?.token || !owner() || saved.owner !== owner()) return null;
+    const t = saved.token;
+    const { exp } = readClaims(t);
+    if (!exp || exp * 1e3 < Date.now() + 3e4) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      return null;
+    }
+    return t;
+  } catch {
+    return null;
+  }
+}
+function saveToken(t) {
+  try {
+    if (t) sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ token: t, owner: owner() }));
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+  }
+}
+function loadState() {
+  try {
+    const p = JSON.parse(localStorage.getItem(recordPrefix() + CLOUD_KEY) ?? "null");
+    if (!p?.enabled) return OFF;
+    return {
+      ...OFF,
+      enabled: true,
+      email: String(p.email ?? ""),
+      name: String(p.name ?? ""),
+      lastRev: typeof p.lastRev === "number" ? p.lastRev : null,
+      lastFingerprint: typeof p.lastFingerprint === "string" ? p.lastFingerprint : null,
+      lastSyncedAt: typeof p.lastSyncedAt === "number" ? p.lastSyncedAt : null,
+      status: loadToken() ? "synced" : "reconnect"
+    };
+  } catch {
+    return OFF;
+  }
+}
+let state = typeof localStorage === "undefined" ? OFF : loadState();
+let stateOwner = typeof localStorage === "undefined" ? null : owner();
+const listeners = /* @__PURE__ */ new Set();
+function set(patch) {
+  if (stateOwner !== owner()) return;
+  state = { ...state, ...patch };
+  const { enabled, email, name, lastRev, lastFingerprint, lastSyncedAt } = state;
+  try {
+    if (enabled) localStorage.setItem(recordPrefix() + CLOUD_KEY, JSON.stringify({ enabled, email, name, lastRev, lastFingerprint, lastSyncedAt }));
+    else localStorage.removeItem(recordPrefix() + CLOUD_KEY);
+  } catch {
+  }
+  listeners.forEach((l) => l());
+}
+function subscribeCloud(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+const getCloud = () => state;
+function validToken() {
+  if (stateOwner !== owner()) return null;
+  const t = loadToken();
+  if (!t && state.enabled && state.status !== "reconnect") set({ status: "reconnect" });
+  return t;
+}
+let running = null;
+let pending = false;
+let generation = 0;
+let connecting = false;
+const CONFLICT = "\uB450 \uAE30\uAE30\uC758 \uAE30\uB85D\uC774 \uB2E4\uB985\uB2C8\uB2E4. \uC5B4\uB290 \uCABD\uC744 \uC0AC\uC6A9\uD560\uC9C0 \uB85C\uADF8\uC778 \uD654\uBA74\uC5D0\uC11C \uC120\uD0DD\uD574 \uC8FC\uC138\uC694. \uAE30\uC874 \uAE30\uB85D\uC740 \uC790\uB3D9\uC73C\uB85C \uB36E\uC5B4\uC4F0\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.";
+const backupKey = () => recordPrefix() + "conflict-backup";
+function preserve(data) {
+  localStorage.setItem(backupKey(), JSON.stringify({ app: APP, exportedAt: (/* @__PURE__ */ new Date()).toISOString(), data }, null, 2));
+}
+const conflictBackup = () => localStorage.getItem(backupKey());
+async function syncOnce(fetcher, choice) {
+  const token = validToken();
+  if (!token || !owner() || connecting) return;
+  const epoch = generation, currentOwner = owner();
+  const active = () => generation === epoch && currentOwner === owner();
+  set({ status: "syncing", error: "" });
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const remote = await readRemote(token, fetcher);
+      if (!active()) return;
+      const local = snapshot();
+      const unchanged = state.lastFingerprint !== null && await fingerprint(local) === state.lastFingerprint;
+      if (!active()) return;
+      let plan = planSync(local, remote, state.lastRev, unchanged);
+      if (choice === "server") {
+        preserve(local);
+        plan = { action: "download", data: remote?.data ?? {} };
+      }
+      if (choice === "local") {
+        if (remote) preserve(remote.data);
+        plan = { action: "upload", data: local };
+      }
+      if (plan.action === "conflict") {
+        set({ status: "conflict", error: CONFLICT });
+        return;
+      }
+      const hash = await fingerprint(plan.data);
+      if (!active()) return;
+      if (!sameData(snapshot(), local)) {
+        pending = true;
+        return;
+      }
+      if (plan.action === "download") replaceLocal(plan.data, LOCAL_ONLY);
+      let version = remote?.version ?? null;
+      if (plan.action === "upload" && !remote && Object.keys(plan.data).length === 0) {
+        set({ status: "synced", error: "", lastRev: null, lastFingerprint: hash, lastSyncedAt: Date.now() });
+        return;
+      }
+      if (plan.action === "upload") {
+        version = await writeRemote(token, plan.data, remote?.version ?? null, fetcher);
+        if (!active()) return;
+        if (version === null) {
+          if (choice) {
+            set({ status: "conflict", error: CONFLICT });
+            return;
+          }
+          continue;
+        }
+      }
+      set({ lastRev: version, lastFingerprint: hash, lastSyncedAt: Date.now(), status: "synced" });
+      return;
+    }
+    set({ status: "conflict", error: CONFLICT });
+  } catch (e) {
+    if (!active()) return;
+    if (e instanceof AuthExpired) {
+      saveToken(null);
+      set({ status: "reconnect", error: e.message });
+    } else set({ status: "error", error: e instanceof Error ? e.message : "\uB3D9\uAE30\uD654\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4." });
+  }
+}
+function syncNow(fetcher = fetch, choice) {
+  if (running) {
+    pending = true;
+    return running;
+  }
+  running = (async () => {
+    do {
+      pending = false;
+      await syncOnce(fetcher, choice);
+      choice = void 0;
+    } while (pending && !connecting);
+  })().finally(() => {
+    running = null;
+  });
+  return running;
+}
+function resolveConflict(choice) {
+  return syncNow(fetch, choice);
+}
+const guestRecords = () => records(null);
+async function importGuest() {
+  if (!owner()) return;
+  if (!validToken() || state.status !== "synced") throw new Error("\uBA3C\uC800 \uC11C\uBC84\uC640 \uB3D9\uAE30\uD654\uD574 \uC8FC\uC138\uC694.");
+  const local = snapshot(), guest = guestRecords();
+  const a = local.personal, b = guest.personal;
+  if (!validPersonal(b)) throw new Error("\uBCF5\uC0AC\uD560 \uBE44\uB85C\uADF8\uC778 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.");
+  preserve(local);
+  replaceLocal({ personal: { ...b, ...validPersonal(a) ? a : {} } }, LOCAL_ONLY);
+  await syncNow();
+}
+async function connect(credential, fetcher = fetch, expectedOwner) {
+  const epoch = ++generation;
+  connecting = true;
+  const { email, name } = readClaims(credential);
+  try {
+    const response = await fetcher(`${API_BASE}/api/v1/me`, { headers: { Authorization: `Bearer ${credential}` } });
+    if (response.status === 401) throw new AuthExpired("\uB85C\uADF8\uC778\uC744 \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC5F0\uACB0\uD574 \uC8FC\uC138\uC694.");
+    if (!response.ok) throw new Error("\uC11C\uBC84\uC5D0\uC11C \uACC4\uC815\uC744 \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uC740 \uC774 \uBE0C\uB77C\uC6B0\uC800\uC5D0 \uB0A8\uC544 \uC788\uC2B5\uB2C8\uB2E4.");
+    const body = await response.json();
+    const id = body.data?.userId;
+    if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(id)) throw new Error("\uACC4\uC815 \uC815\uBCF4\uB97C \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+    if (generation !== epoch) return;
+    if (expectedOwner && (id !== expectedOwner || owner() !== expectedOwner)) throw new Error("\uAE30\uC874 \uACC4\uC815\uACFC \uC77C\uCE58\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB85C\uADF8\uC778 \uD654\uBA74\uC5D0\uC11C \uACC4\uC815\uC744 \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.");
+    selectOwner(id);
+    stateOwner = id;
+    const saved = loadState();
+    saveToken(credential);
+    set({ ...saved, enabled: true, email, name, status: "syncing", error: "" });
+    connecting = false;
+    await syncNow(fetcher);
+  } catch (e) {
+    if (generation !== epoch) return;
+    set({ status: state.enabled ? "reconnect" : "off", error: e instanceof Error ? e.message : "\uACC4\uC815\uC744 \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4." });
+  } finally {
+    if (generation === epoch) connecting = false;
+  }
+}
+function disconnect() {
+  generation++;
+  connecting = false;
+  saveToken(null);
+  window.google?.accounts?.id?.disableAutoSelect();
+  selectOwner(null);
+  stateOwner = null;
+  state = { ...OFF };
+  listeners.forEach((l) => l());
+}
+async function withdraw(opts = {}, fetcher = fetch) {
+  const token = validToken();
+  if (!token) throw new Error("\uB85C\uADF8\uC778\uC774 \uB9CC\uB8CC\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uC704\uC5D0\uC11C \uB2E4\uC2DC \uC5F0\uACB0\uD55C \uB4A4 \uD0C8\uD1F4\uD574 \uC8FC\uC138\uC694.");
+  const currentOwner = owner();
+  const epoch = ++generation;
+  connecting = true;
+  try {
+    await running;
+    if (generation !== epoch || currentOwner !== owner()) throw new Error("\uACC4\uC815\uC774 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4.");
+    const res = await fetcher(RECORD_URL, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    if (res.status !== 204) throw new Error("\uD0C8\uD1F4\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC7A0\uC2DC \uB4A4 \uB2E4\uC2DC \uD574 \uC8FC\uC138\uC694.");
+    if (generation !== epoch || currentOwner !== owner()) return;
+    if (opts.clearLocal) {
+      preserve(snapshot());
+      replaceLocal({}, LOCAL_ONLY);
+    }
+    localStorage.removeItem(recordPrefix() + CLOUD_KEY);
+    disconnect();
+  } finally {
+    if (generation === epoch) connecting = false;
+  }
+}
+function reloadAccount() {
+  generation++;
+  stateOwner = owner();
+  if (!loadToken()) saveToken(null);
+  state = loadState();
+  listeners.forEach((l) => l());
+}
+function startAutoSync(delayMs = 1e3) {
+  let timer;
+  const trigger = () => {
+    if (!state.enabled || connecting) return;
+    if (!validToken()) return;
+    if (!owner()) {
+      const token = loadToken();
+      if (token) void connect(token);
+      return;
+    }
+    void syncNow();
+  };
+  const off = onLocalChange(() => {
+    if (state.enabled && state.status !== "conflict" && state.status !== "syncing" && validToken()) set({ status: "pending" });
+    clearTimeout(timer);
+    timer = setTimeout(trigger, delayMs);
+  });
+  const onStorage = (e) => {
+    if (e.key === OWNER_KEY) {
+      reloadAccount();
+      window.dispatchEvent(new Event(APP + ":replaced"));
+      return;
+    }
+    if (e.key === progressKey()) {
+      clearTimeout(timer);
+      timer = setTimeout(trigger, delayMs);
+    }
+  };
+  const onFocus = () => {
+    if (document.visibilityState !== "visible") return;
+    trigger();
+  };
+  const onStorageError = () => set({ status: "error", error: "\uBE0C\uB77C\uC6B0\uC800 \uC800\uC7A5 \uACF5\uAC04\uC774 \uBD80\uC871\uD569\uB2C8\uB2E4. \uAE30\uB85D\uC744 \uB0B4\uBCF4\uB0B4\uACE0 \uACF5\uAC04\uC744 \uD655\uC778\uD574 \uC8FC\uC138\uC694." });
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(APP + ":storage-error", onStorageError);
+  document.addEventListener("visibilitychange", onFocus);
+  onFocus();
+  return () => {
+    off();
+    clearTimeout(timer);
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(APP + ":storage-error", onStorageError);
+    document.removeEventListener("visibilitychange", onFocus);
+  };
+}
+let loading = null;
+function loadGsi() {
+  if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id);
+  loading ??= new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = GSI_SRC;
+    s.async = true;
+    s.onload = () => window.google?.accounts?.id ? resolve(window.google.accounts.id) : reject(new Error("gsi"));
+    s.onerror = () => {
+      loading = null;
+      reject(new Error("\uAD6C\uAE00 \uB85C\uADF8\uC778 \uB3C4\uAD6C\uB97C \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uB124\uD2B8\uC6CC\uD06C\uB098 \uAD11\uACE0 \uCC28\uB2E8 \uC124\uC815\uC744 \uD655\uC778\uD558\uC138\uC694."));
+    };
+    document.head.appendChild(s);
+  });
+  return loading;
+}
+let initialized = false;
+let credentialHandler;
+async function renderGoogleButton(el, onCredential) {
+  const id = await loadGsi();
+  credentialHandler = onCredential;
+  if (!initialized) {
+    id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => {
+      if (r.credential) credentialHandler?.(r.credential);
+    } });
+    initialized = true;
+  }
+  if (!el.isConnected) return;
+  el.replaceChildren();
+  id.renderButton(el, { type: "standard", theme: "outline", size: "large", text: "signin_with", locale: "ko" });
+}
+export {
+  API_BASE,
+  AuthExpired,
+  GOOGLE_CLIENT_ID,
+  LOCAL_ONLY,
+  conflictBackup,
+  connect,
+  disconnect,
+  getCloud,
+  guestRecords,
+  importGuest,
+  loadGsi,
+  mergeData,
+  planSync,
+  readClaims,
+  readRemote,
+  reloadAccount,
+  renderGoogleButton,
+  resolveConflict,
+  sameData,
+  snapshot,
+  startAutoSync,
+  subscribeCloud,
+  syncNow,
+  withdraw,
+  writeRemote
+};

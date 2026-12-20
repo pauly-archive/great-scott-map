@@ -25,10 +25,35 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Validate code
         run: |
           python3 -m unittest discover -s tests
-          node --check dist/app.js
+          node --input-type=module --check < dist/app.js
+          node --check dist/account.mjs
+          node --check dist/record-scope.mjs
+          node --check dist/account-ui.mjs
+          node --test tests/account.test.mjs
+      - name: Restore latest published public snapshot
+        run: |
+          if curl -fsSL --max-time 20 https://pauly-archive.github.io/great-scott-map/places.json -o /tmp/last-places.json; then
+            python3 - <<'PYCODE'
+          import json, sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from validate_places import validate
+          try:
+              p = Path('/tmp/last-places.json')
+              data = json.loads(p.read_text())
+              assert data.get('source_url') == 'https://m.blog.naver.com/zazenna0113'
+              if validate(data) and isinstance(data.get('posts'), list):
+                  Path('dist/places.json').write_text(p.read_text())
+          except (ValueError, AssertionError, KeyError, OSError) as error:
+              print('Previous snapshot could not be restored:', type(error).__name__)
+          PYCODE
+          fi
       - name: Sync public RSS metadata
         run: python3 scripts/rss_sync.py
       - name: Validate data

@@ -11,7 +11,10 @@ def stamped(name, data):
 
 data_name = stamped("places.json", (root / "places.json").read_bytes())
 config_name = stamped("map-config.json", (root / "map-config.json").read_bytes())
-js = (root / "app.js").read_text(encoding="utf-8").replace("./places.json", "./" + data_name).replace("./map-config.json", "./" + config_name)
+scope_name = stamped("record-scope.mjs", (root / "record-scope.mjs").read_bytes())
+account_name = stamped("account.mjs", (root / "account.mjs").read_text(encoding="utf-8").replace("./record-scope.mjs","./"+scope_name).encode("utf-8"))
+ui_name = stamped("account-ui.mjs", (root / "account-ui.mjs").read_text(encoding="utf-8").replace("./account.mjs","./"+account_name).encode("utf-8"))
+js = (root / "app.js").read_text(encoding="utf-8").replace("./places.json", "./" + data_name).replace("./map-config.json", "./" + config_name).replace("./record-scope.mjs","./"+scope_name).replace("./account.mjs","./"+account_name).replace("./account-ui.mjs","./"+ui_name)
 js_name = stamped("app.js", js.encode("utf-8"))
 css_name = stamped("style.css", (root / "style.css").read_bytes())
 index = root / "index.html"
