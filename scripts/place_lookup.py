@@ -11,9 +11,9 @@ import urllib.request
 from urllib.error import URLError
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
-VENUE = re.compile(r"(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{2,18}(?:대학교|고등학교|중학교|초등학교|미술관|박물관|도서관|영화관|극장|아트센터|문화센터|한강공원))(?=\s|[은는이가을를에의,.:!?]|$)")
+VENUE = re.compile(r"(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{2,18}(?:대학교|고등학교|중학교|초등학교|미술관|박물관|도서관|영화관|극장|아트센터|문화센터|국악원|한강공원))(?=\s|[은는이가을를에의,.:!?]|$)")
 SCHOOL = ("대학교", "고등학교", "중학교", "초등학교")
-CULTURE = ("미술관", "박물관", "도서관", "극장", "아트센터", "문화센터")
+CULTURE = ("미술관", "박물관", "도서관", "극장", "아트센터", "문화센터", "국악원")
 FOOD = {"restaurant","fast_food","food_court","pub","bar","ice_cream","cafe"}
 
 def public_names(title, kind, body):
@@ -99,17 +99,24 @@ def match(post, elements):
                      "coordinate_source":source,"address_source":source})
     return rows
 
-def enrich(posts, existing):
+def enrich(posts, existing, previous=()):
     known={p["url"] for p in existing}
     pending=[p for p in posts if p["url"] not in known and p.get("place_names")]
     names=sorted({s["name"] for p in pending for s in p["place_names"]})[:60]
     if not names:
-        return []
+        return [], "not_needed"
     try:
         elements=fetch_elements(names)
     except (URLError, OSError, ValueError, KeyError, TypeError) as exc:
         print("OSM lookup unavailable:",type(exc).__name__)
-        return []
+        # Retain only earlier exact-name matches for posts and names still present.
+        # Removed posts or changed venue names must not be resurrected.
+        terms={(p["url"], term["name"], term["kind"]) for p in pending for term in p["place_names"]}
+        saved=[p for p in previous if p.get("candidate") is True
+               and (p.get("url"),p.get("name"),p.get("kind")) in terms
+               and str(p.get("coordinate_source","")).startswith("https://www.openstreetmap.org/")
+               and str(p.get("address_source","")).startswith("https://www.openstreetmap.org/")]
+        return saved, "unavailable"
     rows=[row for post in pending for row in match(post,elements)]
     print(f"OSM exact public venue matches: {len(rows)}")
-    return rows
+    return rows, "ok"

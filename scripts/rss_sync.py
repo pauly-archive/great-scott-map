@@ -217,15 +217,20 @@ def parse(data):
             date = ""
         url = f"https://m.blog.naver.com/{key}"
         raw = item.findtext("description","")
-        if any(word in title for word in ("김밥","양꼬치","냉삼","곱창","초밥","부대찌개","피자","냉면","국수","샤브","코다리","면옥","뒷고기","화로구이","스파게티","타코","쿠우쿠우","스시")):
+        body = readable_text(raw)
+        if any(word in title for word in ("김밥","양꼬치","냉삼","곱창","초밥","부대찌개","피자","냉면","국수","샤브","코다리","면옥","뒷고기","화로구이","스파게티","타코","쿠우쿠우","스시","만두","소바","짬뽕")):
             kind="맛집"
         elif any(word in title for word in ("카페","커피","크레페","수제모찌","디저트","베이커리")):
             kind="카페"
         elif any(word in title for word in ("JLPT","필기시험","시험 후기","대학교","고사장")):
             kind="교육"
+        elif re.search(r"연극(?:을|이에요|입니다)|뮤지컬(?:을|이에요|입니다)|국립국악원",body[:300]):
+            kind = "문화"
+        elif re.match(r"^[★☆]{5}\s*:",body) and re.search(r"음식점|식당|술집|메뉴가|파스타|다찌석|시켜서|주문했",body[:240]):
+            kind = "맛집"
         else:
             kind = infer_kind(title + " " + clean(raw)[:1500])
-        post = {"id":key,"title":title,"url":url,"date":date,"kind":kind,"location_status":"unlocated","preview":make_preview(raw),"facts":extract_facts(raw),"place_names":public_names(title,kind,readable_text(raw))}
+        post = {"id":key,"title":title,"url":url,"date":date,"kind":kind,"location_status":"unlocated","preview":make_preview(raw),"facts":extract_facts(raw),"place_names":public_names(title,kind,body)}
         explicit = places_from_markup(raw) + places_from_markup(item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded",""))
         # A GeoRSS point is a location explicitly attached by the publisher, not a guessed POI.
         pair = item.findtext(GEORSS+"point","").split()
@@ -250,6 +255,8 @@ def sync(path=Path("dist/places.json")):
         feed = fetch()
         posts, places = parse(feed)
         profile = source_profile(feed)
+        if not posts and existing.get("posts"):
+            raise ValueError("Empty RSS would discard the published snapshot")
     except (urllib.error.URLError, ValueError, ET.ParseError, OSError) as exc:
         existing["sync_status"]="unavailable"
         existing["checked_at"]=now
@@ -261,7 +268,9 @@ def sync(path=Path("dist/places.json")):
         existing["posts"]=sorted(posts,key=lambda x:(x["date"],x["id"]),reverse=True)
         explicit_urls={p["url"] for p in places}
         matches=[p for p in seeds if p["url"] not in explicit_urls]
-        matches += enrich(posts,places+matches)
+        found, lookup_status = enrich(posts,places+matches,existing.get("places", []))
+        matches += found
+        existing["lookup_status"] = lookup_status
         candidate_urls={p["url"] for p in matches}
         for post in posts:
             if post["url"] in candidate_urls and post["location_status"]=="unlocated":

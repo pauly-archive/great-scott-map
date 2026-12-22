@@ -6,7 +6,7 @@
 <body>
 <header><div class="header-inner"><h1 class="brand-heading"><img class="source-profile" id="sourceProfile" alt="원본 블로그 프로필" width="36" height="36" hidden>Great Scott 지도</h1><div class="header-actions"><a href="https://m.blog.naver.com/zazenna0113" target="_blank" rel="noopener noreferrer">원본 블로그</a><label for="theme">테마</label><select id="theme"><option value="system">시스템</option><option value="light">라이트</option><option value="dark">다크</option></select></div></div></header>
 <main>
-<section class="toolbar" aria-label="지도 설정"><div class="toolbar-row"><label class="field search"><span>검색</span><input id="query" type="search" placeholder="상호명, 지역, 영화 제목 등을 검색합니다." aria-label="장소 검색"></label><label class="field"><span>장르</span><select id="category"><option value="">전체</option><option>맛집</option><option>카페</option><option>영화</option><option>여행</option><option>문화</option><option>교육</option><option>기타</option></select></label><label class="field"><span>지역</span><select id="region"><option value="">전체</option></select></label><label class="field"><span>내 장소</span><select id="personalFilter"><option value="">전체</option><option value="favorite">즐겨찾기</option><option value="visited">방문 기록</option></select></label><button id="clearFilter">초기화</button></div>
+<section class="toolbar" aria-label="지도 설정"><div class="toolbar-row"><label class="field search"><span>검색</span><input id="query" type="search" placeholder="상호명, 지역, 영화 제목 등을 검색합니다." aria-label="장소 검색"></label><label class="field"><span>장르</span><select id="category"><option value="">전체</option><option>맛집</option><option>카페</option><option>영화</option><option>여행</option><option>문화</option><option>교육</option><option>기타</option></select></label><label class="field"><span>지역</span><select id="region"><option value="">전체</option></select></label><label class="field"><span>내 장소</span><select id="personalFilter"><option value="">전체</option><option value="favorite">즐겨찾기</option><option value="visited">방문 기록</option></select></label><label class="field"><span>장소 정렬</span><select id="sortPlaces"><option value="date">최신순</option><option value="rating">별점순</option><option value="name">이름순</option></select></label><button id="clearFilter">초기화</button></div>
 <div class="legend" aria-label="장르별 지도 색상">
 <button data-kind="맛집" class="legend-item" aria-pressed="false"><span class="swatch"></span>맛집</button>
 <button data-kind="카페" class="legend-item" aria-pressed="false"><span class="swatch"></span>카페</button>
@@ -21,13 +21,13 @@
 <section class="map-panel" aria-label="장소 지도">
 <div id="map" tabindex="0" role="region" aria-label="지도: 방향키로 이동하고 더하기 또는 빼기로 확대 축소합니다."><div id="tiles"></div><div id="pins"></div></div><div id="kakaoMap" role="region" aria-label="카카오 일반지도" hidden></div>
 <div class="map-top"><span id="mapStatus">장소 정보를 불러오는 중입니다.</span><span id="selection"></span></div>
-<div class="zoom"><button id="plus" aria-label="지도 확대">+</button><button id="minus" aria-label="지도 축소">−</button><button id="resetMap">전체</button></div>
+<div class="zoom"><button id="plus" aria-label="지도 확대">+</button><button id="minus" aria-label="지도 축소">−</button><button id="resetMap">결과 보기</button></div>
 <div class="map-legend" id="mapProvider">간단 도로지도</div>
 <a class="attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
 </section>
 <aside class="sidebar"><div class="side-head"><h2>장소 목록</h2><span id="count">불러오는 중</span></div><div id="list" class="places" aria-live="polite"></div><div class="side-foot"><span>전체 <strong id="total">—</strong>개</span><span>지역 <strong id="regionCount">—</strong>개</span></div></aside>
 </section>
-<section class="posts-panel" id="posts"><div class="side-head"><h2>최근 게시글</h2><span id="postCount">불러오는 중</span></div><div id="postList" class="post-list" aria-live="polite"></div></section>
+<section class="posts-panel" id="posts"><div class="side-head"><h2>최근 게시글</h2><span id="postCount">불러오는 중</span><label class="field"><span>게시글 위치</span><select id="postLocation"><option value="">전체</option><option value="mapped">관련 장소 있음</option><option value="unlocated">위치 미확인</option></select></label></div><div id="postList" class="post-list" aria-live="polite"></div></section>
 <section class="note" aria-label="데이터 상태"><strong>데이터 상태</strong><p id="dataStatus">데이터를 불러오는 중입니다.</p><p id="syncStatus">공개 RSS를 하루 한 번 확인합니다.</p></section>
 <section class="manage"><details><summary>출처 및 수집 방식</summary><p>Great Scott의 공개 RSS를 확인해 게시글 제목과 원문 링크를 표시합니다. RSS에 공개된 좌표와 이름이 일치하는 외부 장소 자료를 지도에 표시합니다. 블로그 방문 장소와 일치 여부는 각 장소에 안내합니다. 게시글 제목을 선택하면 공개 RSS의 일부 내용과 명시된 정보를 확인합니다. 원본 페이지 가기를 선택하면 전체 글을 확인합니다. 블로그 글 전체와 사진은 복제하지 않습니다.</p><p>RSS에는 최근 공개 글만 포함될 수 있습니다. 카카오 지도 SDK는 도메인 등록된 JavaScript 키가 설정된 경우 사용합니다. 키가 없으면 일반지도가 표시됩니다.</p></details></section>
 </main>

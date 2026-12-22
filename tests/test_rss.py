@@ -2,7 +2,10 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from rss_sync import parse,source_profile
+from rss_sync import parse,source_profile,sync
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import json
 
 class TestRss(unittest.TestCase):
     def test_only_source_and_explicit_point(self):
@@ -28,6 +31,22 @@ class TestRss(unittest.TestCase):
     def test_duplicate(self):
         data=b"<rss><channel><item><title>test</title><link>https://blog.naver.com/zazenna0113/1</link></item><item><title>test</title><link>https://m.blog.naver.com/zazenna0113/1</link></item></channel></rss>"
         self.assertEqual(len(parse(data)[0]),1)
+
+    def test_empty_feed_keeps_existing_posts(self):
+        with TemporaryDirectory() as tmp:
+            target=Path(tmp)/"places.json"
+            original={"places":[],"posts":[{"id":"zazenna0113/1"}]}
+            target.write_text(json.dumps(original))
+            target.with_name("matched-places.json").write_text('{"places":[]}')
+            with patch("rss_sync.fetch",return_value=b"<rss><channel/></rss>"):
+                sync(target)
+            result=json.loads(target.read_text())
+            self.assertEqual(result["posts"],original["posts"])
+            self.assertEqual(result["sync_status"],"unavailable")
+    def test_food_and_culture_classification(self):
+        for title,body,kind in [("음식점 이름","★★★☆☆ : 동네 음식점입니다.","맛집"),("공연 제목","국립국악원에서 본 공연입니다.","문화")]:
+            feed=f"<rss><channel><item><title>{title}</title><link>https://m.blog.naver.com/zazenna0113/1</link><description>{body}</description></item></channel></rss>".encode()
+            self.assertEqual(parse(feed)[0][0]["kind"],kind)
 
 if __name__=="__main__":
     unittest.main()
