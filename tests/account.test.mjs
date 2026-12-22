@@ -54,3 +54,20 @@ test('삭제는 지도 프로젝트 기록만 요청합니다',async()=>{
  const s=fake();await connect(jwt('a'),s.f);togglePlace(a,'favorite');await syncNow(s.f);await withdraw({clearLocal:true},s.f);
  assert.equal(owner(),null);assert.match(s.calls.at(-1).u,/projects\/great-scott-map\/records\/data$/);
 });
+test('새 탭에서도 계정 선택을 유지하고 토큰이 없으면 서버에 쓰지 않습니다',async()=>{
+ const s=fake();await connect(jwt('a'),s.f);togglePlace(a,'favorite');await syncNow(s.f);const n=s.calls.length;
+ sessionStorage.clear();reloadAccount();
+ assert.equal(owner(),'a');assert.equal(readPersonal()[a].favorite,true);
+ togglePlace(b,'visited');await syncNow(s.f);assert.equal(s.calls.length,n);assert.equal(readPersonal('a')[b].visited,true);
+});
+test('다른 탭이 먼저 첫 기록을 만들면 덮어쓰지 않고 충돌로 멈춥니다',async()=>{
+ const s=fake();await connect(jwt('a'),s.f);
+ const other={version:1,value:{data:{personal:{[b]:{favorite:true,visited:false}}}}};s.db.set('a',other);
+ togglePlace(a,'favorite');await syncNow(s.f);
+ assert.equal(getCloud().status,'conflict');assert.deepEqual(s.db.get('a'),other);assert.equal(readPersonal()[a].favorite,true);
+});
+test('로그아웃 뒤 기록은 게스트에만 저장하고 계정 기록과 서버는 그대로 둡니다',async()=>{
+ const s=fake();await connect(jwt('a'),s.f);togglePlace(a,'favorite');await syncNow(s.f);const n=s.calls.length,saved=JSON.stringify(s.db.get('a'));
+ disconnect();assert.equal(owner(),null);togglePlace(b,'visited');await syncNow(s.f);
+ assert.equal(records(null).personal[b].visited,true);assert.equal(readPersonal('a')[b],undefined);assert.equal(s.calls.length,n);assert.equal(JSON.stringify(s.db.get('a')),saved);
+});
