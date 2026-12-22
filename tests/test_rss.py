@@ -48,5 +48,11 @@ class TestRss(unittest.TestCase):
             feed=f"<rss><channel><item><title>{title}</title><link>https://m.blog.naver.com/zazenna0113/1</link><description>{body}</description></item></channel></rss>".encode()
             self.assertEqual(parse(feed)[0][0]["kind"],kind)
 
+    def test_plot_does_not_map_fictional_venues(self):
+        feed="<rss><channel><item><title>카페 이야기</title><link>https://m.blog.naver.com/zazenna0113/1</link><description>스포일러 주의. 작품 속 주인공은 테스트대학교에 갑니다.</description></item></channel></rss>".encode()
+        post=parse(feed)[0][0]
+        self.assertEqual(post["kind"],"문화")
+        self.assertEqual(post["place_names"],[])
+
 if __name__=="__main__":
     unittest.main()

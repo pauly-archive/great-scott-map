@@ -29,3 +29,9 @@ class PlaceLookupTests(unittest.TestCase):
             self.assertEqual(rows,[old])
         with patch("place_lookup.fetch_elements",return_value=[]):
             self.assertEqual(enrich([post],[],[old]),([],"ok"))
+
+    def test_space_variant_only(self):
+        post={"place_names":[{"name":"테스트 식당","kind":"맛집"}],"url":"https://m.blog.naver.com/zazenna0113/1","date":"2026-08-01"}
+        element={"type":"node","id":1,"lat":37.5,"lon":127.0,"tags":{"name":"테스트식당","amenity":"restaurant"}}
+        self.assertEqual(len(match(post,[element])),1)
+        self.assertEqual(match(post,[{**element,"tags":{"name":"테스트식당 본점","amenity":"restaurant"}}]),[])

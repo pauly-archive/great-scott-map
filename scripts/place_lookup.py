@@ -34,7 +34,8 @@ def public_names(title, kind, body):
 
 def make_query(names):
     # JSON quoting also escapes the Overpass string literal. The regex is exact.
-    pattern = json.dumps("^("+"|".join(re.escape(s) for s in sorted(set(names)))+")$",ensure_ascii=False)
+    alternatives = {s for s in names} | {re.sub(r"\s+", "", s) for s in names}
+    pattern = json.dumps("^("+"|".join(re.escape(s) for s in sorted(alternatives))+")$",ensure_ascii=False)
     return '[out:json][timeout:12];(nwr["name"~'+pattern+'](33,124,39,132);nwr["name:ko"~'+pattern+'](33,124,39,132););out center tags;'
 
 def fetch_elements(names):
@@ -74,7 +75,9 @@ def match(post, elements):
         candidates=[]
         for e in elements:
             tags=e.get("tags",{})
-            if name not in {tags.get("name"),tags.get("name:ko")} or not compatible(tags,kind):
+            normalized = re.sub(r"\s+", "", name)
+            tag_names = {re.sub(r"\s+", "", v) for v in (tags.get("name"),tags.get("name:ko")) if isinstance(v,str)}
+            if normalized not in tag_names or not compatible(tags,kind):
                 continue
             if e.get("type") not in ("node","way","relation") or type(e.get("id")) is not int:
                 continue

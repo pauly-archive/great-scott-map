@@ -319,6 +319,38 @@
       "candidate": true,
       "coordinate_source": "https://findby.co.kr/details/07337-115604864719-st-68bf053ef634131aa84e31c7",
       "address_source": "https://place.clariosync.com/p/7116780/%ED%95%9C%EA%B0%95%EB%A9%B4%EC%98%A5-%EC%97%AC%EC%9D%98%EB%8F%84-%ED%95%9C%EA%B0%95%EA%B3%B5%EC%9B%90%EC%A0%90"
+    },
+    {
+      "name": "개성손만두메밀소바전문점",
+      "region": "서울 양천구",
+      "address": "서울 양천구 신정중앙로 6",
+      "lat": 37.5277706,
+      "lng": 126.8522405,
+      "kind": "맛집",
+      "category": "만두",
+      "url": "https://m.blog.naver.com/zazenna0113/224525729374",
+      "date": "2026-12-21",
+      "work": "",
+      "evidence": "공개 업체명과 주소를 대조했습니다. 블로그에 나온 지점과 일치하는지는 확인되지 않았습니다.",
+      "candidate": true,
+      "coordinate_source": "https://findby.co.kr/details/07941-114703114011-st-652c091cf27008be2c4c755d",
+      "address_source": "https://www.daangn.com/kr/local-profile/%EA%B0%9C%EC%84%B1%EC%86%90%EB%A7%8C%EB%91%90%EB%A9%94%EB%B0%80%EC%86%8C%EB%B0%94%EC%A0%84%EB%AC%B8%EC%A0%90-ywr7y8dq2ays/"
+    },
+    {
+      "name": "멘야세븐 길동본점",
+      "region": "서울 강동구",
+      "address": "서울 강동구 양재대로112길 45, 1층",
+      "lat": 37.536422,
+      "lng": 127.142313,
+      "kind": "맛집",
+      "category": "일식",
+      "url": "https://m.blog.naver.com/zazenna0113/224416483384",
+      "date": "2026-09-18",
+      "work": "",
+      "evidence": "공개 업체명과 주소를 대조했습니다. 블로그에 나온 지점과 일치하는지는 확인되지 않았습니다.",
+      "candidate": true,
+      "coordinate_source": "https://wso.purpleo.kr/article/12799",
+      "address_source": "https://www.diningcode.com/profile.php?rid=xUWuDewAOhnf"
     }
   ]
 }
