@@ -23,8 +23,8 @@ flowchart LR
 | `dist/app.js` | 지도 타일 그리기와 점과 목록과 검색과 거르기와 정렬 |
 | `dist/account.mjs` | Google 로그인과 pauly-api 동기화와 충돌 처리와 기록 삭제와 백업 파일 읽고 쓰기 |
 | `dist/pauly-common.mjs` | pauly-archive 앱 공통 백업 형식과 저장 공간 계산과 최근 문제 기록 |
-| `dist/storage-ui.mjs` | 저장 상태 펼침 영역 |
-| `dist/record-scope.mjs` | 계정별 저장 공간과 내 장소 기록 형식 검사 |
+| `dist/storage-ui.mjs` | 저장 상태 펼침 영역. 브라우저 저장 공간과 동기화와 최근 문제와 기록 파일 |
+| `dist/record-scope.mjs` | 계정별 저장 공간과 내 장소 기록 형식 검사와 앱 전체 최근 문제 기록 |
 | `dist/account-ui.mjs` | 내 장소 계정 펼침 영역 |
 | `dist/theme.js` | 테마 |
 | `dist/style.css` | 스타일과 색 변수 |

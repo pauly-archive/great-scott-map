@@ -1,9 +1,26 @@
 // Personal records store references to existing places, never the RSS content.
+import { createStatusLog } from './pauly-common.mjs';
 export const APP = 'great-scott-map';
 export const PREFIX = APP + ':';
 export const OWNER_KEY = PREFIX + 'active-owner';
 export const REPLACE = APP + ':replaced';
 const CHANGE = APP + ':changed';
+// 최근 문제 기록은 계정 공간이 아니라 앱 전체에 하나이고 동기화하지 않습니다.
+export const STATUS_LOG_KEY = PREFIX + 'status-log';
+const logStorage = () => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
+export const statusLog = createStatusLog(STATUS_LOG_KEY, logStorage());
+export const STORAGE_FULL = '브라우저 저장 공간이 부족해 기록을 저장하지 못했습니다. 저장 상태에서 기록 파일을 내보내고 공간을 확인해 주세요.';
+const isQuota = e => typeof DOMException !== 'undefined' && e instanceof DOMException && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22);
+// localStorage 에 씁니다. 가득 차면 최근 문제에 남기고 알기 쉬운 오류로 바꿉니다. 기존 값은 그대로 남습니다.
+export function saveItem(key, value) {
+  try { localStorage.setItem(key, value); }
+  catch (e) {
+    if (!isQuota(e)) throw e;
+    statusLog.add('storage', STORAGE_FULL);
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(APP + ':storage-error'));
+    throw Error(STORAGE_FULL);
+  }
+}
 export const owner = () => typeof localStorage === 'undefined' ? null : localStorage.getItem(OWNER_KEY);
 export const recordPrefix = (id = owner()) => id ? PREFIX + 'account:' + encodeURIComponent(id) + ':' : PREFIX;
 export const progressKey = (id = owner()) => recordPrefix(id) + 'personal';
@@ -44,7 +61,7 @@ export function validateRecords(v) {
 }
 export function replaceLocal(data, _keep) {
   validateRecords(data);
-  if ('personal' in data) localStorage.setItem(progressKey(),JSON.stringify(data.personal));
+  if ('personal' in data) saveItem(progressKey(),JSON.stringify(data.personal));
   else localStorage.removeItem(progressKey());
   window.dispatchEvent(new Event(REPLACE));
 }
@@ -64,7 +81,7 @@ export function togglePlace(id, field, scope = owner()) {
 export function writePersonal(data, scope = owner()) {
   if (scope !== owner()) throw Error('계정이 변경되었습니다. 다시 선택해 주세요.');
   if (!validPersonal(data)) throw Error('내 장소 기록이 너무 많거나 형식이 맞지 않습니다.');
-  localStorage.setItem(progressKey(scope),JSON.stringify(data));
+  saveItem(progressKey(scope),JSON.stringify(data));
   window.dispatchEvent(new CustomEvent(CHANGE,{detail:'personal'}));
 }
 export function onLocalChange(fn) {

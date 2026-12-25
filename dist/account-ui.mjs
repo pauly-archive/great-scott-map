@@ -1,5 +1,7 @@
-import { getCloud, subscribeCloud, renderGoogleButton, connect, syncNow, disconnect, resolveConflict, importGuest, withdraw } from './account.mjs';
-const labels = { off:'브라우저 저장', reconnect:'다시 연결 필요', syncing:'동기화 중', synced:'동기화됨', error:'동기화 오류', conflict:'기록 충돌', pending:'저장 대기' };
+import { getCloud, subscribeCloud, renderGoogleButton, connect, syncNow, disconnect, resolveConflict, importGuest, withdraw, STATUS_LABELS as labels } from './account.mjs';
+// 장소 기록 저장 실패처럼 계정 영역 밖에서 생긴 문제를 안내 칸에 보여 줍니다. 빈 문자열이면 지웁니다.
+let report = () => {};
+export function showPersonalError(message) { report(message); }
 export function mountAccount() {
   const panel=document.getElementById('personalAccount'), status=document.getElementById('personalStatus');
   const google=document.getElementById('personalGoogle'), actions=document.getElementById('personalActions'), note=document.getElementById('personalNote');
@@ -22,6 +24,7 @@ export function mountAccount() {
     const del=document.createElement('details'),sum=document.createElement('summary');sum.textContent='서버 기록 삭제';del.append(sum);
     const p=document.createElement('p');p.textContent='이 지도 계정의 개인 기록만 삭제합니다. 다른 앱과 공개 장소 데이터, 기존 비로그인 기록은 변경하지 않습니다.';del.append(p,btn('삭제 및 로그아웃',()=>run(()=>withdraw({clearLocal:true})),login));actions.append(del);
   }
+  report=message=>{if(!message){if(error){error='';render()}return}error=message;panel.open=true;render()};
   panel.addEventListener('toggle',render);
   subscribeCloud(render);render();
 }

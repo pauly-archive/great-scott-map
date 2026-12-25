@@ -4,7 +4,7 @@
 <title>Great Scott 지도</title><meta name="description" content="Great Scott 블로그의 실제 장소를 장르별로 탐색합니다.">
 <link rel="stylesheet" href="./style.css"></head>
 <body>
-<header><div class="header-inner"><h1 class="brand-heading"><img class="source-profile" id="sourceProfile" alt="원본 블로그 프로필" width="36" height="36" hidden>Great Scott 지도</h1><div class="header-actions"><a href="https://m.blog.naver.com/zazenna0113" target="_blank" rel="noopener noreferrer">원본 블로그</a><label for="theme">테마</label><select id="theme"><option value="system">시스템</option><option value="light">라이트</option><option value="dark">다크</option></select></div></div></header>
+<header><div class="header-inner"><h1 class="brand-heading"><img class="source-profile" id="sourceProfile" alt="원본 블로그 프로필" width="36" height="36" hidden>Great Scott 지도</h1><div class="header-actions"><a href="#storage">저장 상태</a><a href="https://m.blog.naver.com/zazenna0113" target="_blank" rel="noopener noreferrer">원본 블로그</a><label for="theme">테마</label><select id="theme"><option value="system">시스템</option><option value="light">라이트</option><option value="dark">다크</option></select></div></div></header>
 <main>
 <section class="toolbar" aria-label="지도 설정"><div class="toolbar-row"><label class="field search"><span>검색</span><input id="query" type="search" placeholder="상호명, 지역, 영화 제목 등을 검색합니다." aria-label="장소 검색"></label><label class="field"><span>장르</span><select id="category"><option value="">전체</option><option>맛집</option><option>카페</option><option>영화</option><option>여행</option><option>문화</option><option>교육</option><option>기타</option></select></label><label class="field"><span>지역</span><select id="region"><option value="">전체</option></select></label><label class="field"><span>내 장소</span><select id="personalFilter"><option value="">전체</option><option value="favorite">즐겨찾기</option><option value="visited">방문 기록</option></select></label><label class="field"><span>장소 정렬</span><select id="sortPlaces"><option value="date">최신순</option><option value="rating">별점순</option><option value="name">이름순</option></select></label><button id="clearFilter">초기화</button></div>
 <div class="legend" aria-label="장르별 지도 색상">
@@ -18,7 +18,10 @@
 </div></section>
 <div class="panel-row">
 <details id="personalAccount" class="personal-account"><summary>내 장소 계정 <span id="personalStatus"></span></summary><p id="personalNote"></p><div id="personalGoogle"></div><div id="personalActions" class="personal-actions"></div></details>
-<details id="storage" class="personal-account storage-panel"><summary>저장 상태</summary>
+<details id="storage" class="personal-account storage-panel"><summary>저장 상태 <span id="storageSummary"></span></summary>
+<section class="storage-section" aria-labelledby="storageUsageTitle"><h3 id="storageUsageTitle">브라우저 저장 공간</h3><p>같은 주소의 앱들이 브라우저 저장 공간을 함께 씁니다. 보통 주소마다 약 5 MiB 입니다. 다른 앱의 기록은 여기서 보여 주기만 하고 지우지 않습니다.</p><div id="storageUsage"></div></section>
+<section class="storage-section" aria-labelledby="storageSyncTitle"><h3 id="storageSyncTitle">동기화</h3><dl id="storageSync" class="storage-list"></dl><div id="storageSyncActions" class="personal-actions"></div></section>
+<section class="storage-section" aria-labelledby="storageLogTitle"><h3 id="storageLogTitle" tabindex="-1">최근 문제</h3><p>저장 공간 부족, 동기화 오류, 기록 충돌, 로그인 만료나 거절, 가져오기 실패를 이 기기에만 최근 20개까지 남깁니다.</p><p id="storageLogEmpty">최근 문제가 없습니다.</p><ol id="storageLog" class="storage-log" hidden></ol><div id="storageLogActions" class="personal-actions"></div></section>
 <section class="storage-section" aria-labelledby="storageFilesTitle"><h3 id="storageFilesTitle">기록 파일</h3><p>지금 보고 있는 저장 공간의 내 장소 기록을 파일로 내보내고 가져옵니다. 로그인했으면 계정 기록이고 아니면 이 브라우저의 로그인 전 기록입니다.</p><div id="storageFiles" class="personal-actions"></div><div id="importConfirm" class="import-confirm" hidden></div><p id="storageFileNote" role="status"></p><input id="importFile" type="file" accept="application/json,.json" hidden></section>
 </details>
 </div>

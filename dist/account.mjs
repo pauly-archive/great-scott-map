@@ -1,4 +1,4 @@
-import { APP, OWNER_KEY, REPLACE, onLocalChange, replaceLocal, owner, recordPrefix, records, selectOwner, validateRecords, progressKey, validPersonal, writePersonal } from "./record-scope.mjs";
+import { APP, OWNER_KEY, REPLACE, onLocalChange, replaceLocal, owner, recordPrefix, records, selectOwner, validateRecords, progressKey, validPersonal, writePersonal, saveItem, statusLog, STORAGE_FULL } from "./record-scope.mjs";
 import { makeBackup, backupText, backupFileName, parseBackup } from "./pauly-common.mjs";
 // 로그인은 이 탭의 sessionStorage 에 둔 Google ID 토큰으로만 유지합니다.
 // 토큰이 끝나거나(발급 뒤 1시간) 탭을 닫으면 풀리고, 사용자가 Google 버튼을 다시 눌러야 합니다.
@@ -9,7 +9,10 @@ const GSI_SRC = "https://accounts.google.com/gsi/client?hl=ko";
 const TOKEN_KEY = `${APP}:id-token`;
 const CLOUD_KEY = "cloud";
 const RECORD_URL = `${API_BASE}/api/v1/projects/${APP}/records/data`;
-const LOCAL_ONLY = /* @__PURE__ */ new Set(["theme", CLOUD_KEY, "sync-meta"]);
+// 기기에만 두고 동기화하지 않는 키입니다. status-log 는 앱 전체에 하나(great-scott-map:status-log)입니다.
+const LOCAL_ONLY = /* @__PURE__ */ new Set(["theme", CLOUD_KEY, "sync-meta", "status-log", "conflict-backup"]);
+const STATUS_LABELS = { off: "브라우저 저장", reconnect: "다시 연결 필요", syncing: "동기화 중", synced: "동기화됨", error: "동기화 오류", conflict: "기록 충돌", pending: "저장 대기" };
+const EXPIRED = "로그인이 끝났습니다. 내 장소 계정에서 다시 연결해 주세요.";
 function readClaims(token) {
   try {
     const p = token.split(".")[1];
@@ -149,18 +152,30 @@ const getCloud = () => state;
 function validToken() {
   if (stateOwner !== owner()) return null;
   const t = loadToken();
-  if (!t && state.enabled && state.status !== "reconnect") set({ status: "reconnect" });
+  if (!t && state.enabled && state.status !== "reconnect") {
+    statusLog.add("auth", EXPIRED);
+    set({ status: "reconnect" });
+  }
   return t;
+}
+/** 지금 탭의 로그인 토큰이 끝나는 시각(초)입니다. 로그인하지 않았거나 끝났으면 null 입니다. */
+function loginExpiry() {
+  const t = validToken();
+  return t ? readClaims(t).exp : null;
 }
 let running = null;
 let pending = false;
 let generation = 0;
 let connecting = false;
 const CONFLICT = "\uB450 \uAE30\uAE30\uC758 \uAE30\uB85D\uC774 \uB2E4\uB985\uB2C8\uB2E4. \uC5B4\uB290 \uCABD\uC744 \uC0AC\uC6A9\uD560\uC9C0 \uB85C\uADF8\uC778 \uD654\uBA74\uC5D0\uC11C \uC120\uD0DD\uD574 \uC8FC\uC138\uC694. \uAE30\uC874 \uAE30\uB85D\uC740 \uC790\uB3D9\uC73C\uB85C \uB36E\uC5B4\uC4F0\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.";
+function conflictFound() {
+  statusLog.add("conflict", CONFLICT);
+  set({ status: "conflict", error: CONFLICT });
+}
 const backupKey = () => recordPrefix() + "conflict-backup";
 // 충돌이나 가져오기 때 지금 기록을 pauly-archive 공통 백업 형식(kind: conflict-backup)으로 남깁니다.
 function preserve(data) {
-  localStorage.setItem(backupKey(), backupText(makeBackup(APP, data, "conflict-backup")));
+  saveItem(backupKey(), backupText(makeBackup(APP, data, "conflict-backup")));
 }
 // 2026-12-25 전 형식: { app, exportedAt, data } (format 과 version 이 없음)
 const legacyBackup = (raw) => raw.app === APP && !("format" in raw) && raw.data && typeof raw.data === "object" && !Array.isArray(raw.data) ? raw.data : null;
@@ -244,7 +259,7 @@ async function syncOnce(fetcher, choice) {
         plan = { action: "upload", data: local };
       }
       if (plan.action === "conflict") {
-        set({ status: "conflict", error: CONFLICT });
+        conflictFound();
         return;
       }
       const hash = await fingerprint(plan.data);
@@ -264,7 +279,7 @@ async function syncOnce(fetcher, choice) {
         if (!active()) return;
         if (version === null) {
           if (choice) {
-            set({ status: "conflict", error: CONFLICT });
+            conflictFound();
             return;
           }
           continue;
@@ -273,13 +288,18 @@ async function syncOnce(fetcher, choice) {
       set({ lastRev: version, lastFingerprint: hash, lastSyncedAt: Date.now(), status: "synced" });
       return;
     }
-    set({ status: "conflict", error: CONFLICT });
+    conflictFound();
   } catch (e) {
     if (!active()) return;
     if (e instanceof AuthExpired) {
       saveToken(null);
+      statusLog.add("auth", e.message);
       set({ status: "reconnect", error: e.message });
-    } else set({ status: "error", error: e instanceof Error ? e.message : "\uB3D9\uAE30\uD654\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4." });
+    } else {
+      const message = e instanceof Error ? e.message : "\uB3D9\uAE30\uD654\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.";
+      if (message !== STORAGE_FULL) statusLog.add("sync", message);
+      set({ status: "error", error: message });
+    }
   }
 }
 function syncNow(fetcher = fetch, choice) {
@@ -334,7 +354,9 @@ async function connect(credential, fetcher = fetch, expectedOwner) {
     await syncNow(fetcher);
   } catch (e) {
     if (generation !== epoch) return;
-    set({ status: state.enabled ? "reconnect" : "off", error: e instanceof Error ? e.message : "\uACC4\uC815\uC744 \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4." });
+    const message = e instanceof Error ? e.message : "\uACC4\uC815\uC744 \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.";
+    statusLog.add(e instanceof AuthExpired ? "auth" : "sync", message);
+    set({ status: state.enabled ? "reconnect" : "off", error: message });
   } finally {
     if (generation === epoch) connecting = false;
   }
@@ -404,7 +426,9 @@ function startAutoSync(delayMs = 1e3) {
     if (document.visibilityState !== "visible") return;
     trigger();
   };
-  const onStorageError = () => set({ status: "error", error: "\uBE0C\uB77C\uC6B0\uC800 \uC800\uC7A5 \uACF5\uAC04\uC774 \uBD80\uC871\uD569\uB2C8\uB2E4. \uAE30\uB85D\uC744 \uB0B4\uBCF4\uB0B4\uACE0 \uACF5\uAC04\uC744 \uD655\uC778\uD574 \uC8FC\uC138\uC694." });
+  const onStorageError = () => {
+    if (state.enabled) set({ status: "error", error: STORAGE_FULL });
+  };
   window.addEventListener("storage", onStorage);
   window.addEventListener(APP + ":storage-error", onStorageError);
   document.addEventListener("visibilitychange", onFocus);
@@ -453,6 +477,7 @@ export {
   AuthExpired,
   GOOGLE_CLIENT_ID,
   LOCAL_ONLY,
+  STATUS_LABELS,
   applyImport,
   conflictBackupFile,
   connect,
@@ -462,6 +487,7 @@ export {
   guestRecords,
   importGuest,
   loadGsi,
+  loginExpiry,
   mergeData,
   planSync,
   readBackup,

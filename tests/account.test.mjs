@@ -10,8 +10,9 @@ class Storage {
 Object.defineProperty(globalThis,'localStorage',{value:new Storage(),configurable:true});
 Object.defineProperty(globalThis,'sessionStorage',{value:new Storage(),configurable:true});
 globalThis.window=new EventTarget();
-const {owner,selectOwner,placeId,togglePlace,records,readPersonal}=await import('../dist/record-scope.mjs');
-const {connect,disconnect,syncNow,reloadAccount,importGuest,getCloud,withdraw,startAutoSync,exportBackup,readBackup,applyImport,conflictBackupFile,resolveConflict}=await import('../dist/account.mjs');
+const {owner,selectOwner,placeId,togglePlace,records,readPersonal,statusLog}=await import('../dist/record-scope.mjs');
+const {storageUsage,minutesLeft}=await import('../dist/pauly-common.mjs');
+const {connect,disconnect,syncNow,reloadAccount,importGuest,getCloud,withdraw,startAutoSync,exportBackup,readBackup,applyImport,conflictBackupFile,resolveConflict,loginExpiry}=await import('../dist/account.mjs');
 const jwt=id=>'x.'+Buffer.from(JSON.stringify({sub:id,name:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.x';
 const a=placeId('합성 장소 1','합성 주소 1'),b=placeId('합성 장소 2','합성 주소 2');
 function fake(){
@@ -158,4 +159,35 @@ test('로그인 중에 가져오면 평소 자동 동기화가 서버에 올립�
   const server=s.db.get('a').value.data.personal;assert.equal(server[a].favorite,true);assert.equal(server[b].favorite,true);
   assert.equal(JSON.parse(localStorage.getItem('great-scott-map:account:a:conflict-backup')).kind,'conflict-backup');
  }finally{delete globalThis.document}
+});
+test('동기화 오류와 충돌과 로그인 거절과 저장 공간 부족을 최근 문제에 남기고 동기화하지 않습니다',async()=>{
+ statusLog.clear();
+ const s=fake();await connect(jwt('a'),s.f);togglePlace(a,'favorite');await syncNow(s.f);
+ await syncNow(async()=>{throw Error('offline')});assert.equal(statusLog.list()[0].kind,'sync');
+ togglePlace(b,'visited');s.db.set('a',{version:9,value:{data:{personal:{[a]:{favorite:false,visited:true}}}}});await syncNow(s.f);
+ assert.equal(statusLog.list()[0].kind,'conflict');
+ await syncNow(async()=>new Response(null,{status:401}));assert.equal(statusLog.list()[0].kind,'auth');assert.equal(getCloud().status,'reconnect');
+ const before=localStorage.getItem('great-scott-map:account:a:personal');
+ localStorage.setItem=()=>{throw new DOMException('full','QuotaExceededError')};
+ try{assert.throws(()=>togglePlace(b,'favorite'),/저장 공간이 부족/)}finally{delete localStorage.setItem}
+ assert.equal(statusLog.list()[0].kind,'storage');assert.equal(localStorage.getItem('great-scott-map:account:a:personal'),before);
+ assert.deepEqual(statusLog.list().map(e=>e.kind),['storage','auth','conflict','sync']);
+ assert.ok(localStorage.getItem('great-scott-map:status-log'));
+ assert.deepEqual(Object.keys(records()),['personal']);assert.equal(JSON.parse(exportBackup().text).data['status-log'],undefined);
+ assert.equal(JSON.stringify([...s.db.values()]).includes('status-log'),false);
+ statusLog.clear();assert.equal(statusLog.list().length,0);assert.equal(localStorage.getItem('great-scott-map:status-log'),null);
+});
+test('쓰던 중 로그인이 끝나면 남은 시간이 없어지고 최근 문제에 남깁니다',async()=>{
+ statusLog.clear();const s=fake();await connect(jwt('a'),s.f);
+ assert.equal(minutesLeft(loginExpiry()),60);
+ sessionStorage.clear();assert.equal(loginExpiry(),null);assert.equal(getCloud().status,'reconnect');
+ assert.equal(statusLog.list()[0].kind,'auth');assert.equal(statusLog.list().length,1);
+ assert.equal(loginExpiry(),null);assert.equal(statusLog.list().length,1);
+});
+test('브라우저 저장 공간 사용량은 이 앱의 모든 키를 이 앱 줄에 셉니다',()=>{
+ const m=new Map(Object.entries({'great-scott-map:personal':'{}','great-scott-map:account:a:personal':'{}','great-scott-map:status-log':'[]','great-scott-theme':'dark','art-lab:theme':'light','x':'y'}));
+ const rows=storageUsage({get length(){return m.size},key:i=>[...m.keys()][i]??null,getItem:k=>m.get(k)??null});
+ const by=Object.fromEntries(rows.map(r=>[r.app,r]));
+ assert.equal(by['great-scott-map'].keys,4);assert.equal(by['art-lab'].keys,1);assert.equal(by['기타'].keys,1);
+ assert.equal(by['great-scott-map'].bytes,[...m].slice(0,4).reduce((n,[k,v])=>n+(k.length+v.length)*2,0));
 });

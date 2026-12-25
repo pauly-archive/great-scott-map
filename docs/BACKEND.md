@@ -38,6 +38,20 @@
 - 기록 삭제는 이 앱의 서버 기록만 지웁니다. 다른 앱 기록은 그대로입니다
 - 서버에 연결하지 못해도 지도와 목록과 브라우저 기록은 그대로 동작합니다
 
+## 기기에만 두는 것
+
+| 키 | 내용 |
+| --- | --- |
+| `great-scott-map:status-log` | 최근 문제 20개. 앱 전체에 하나이고 계정 공간에 나누지 않습니다 |
+| `great-scott-map:conflict-backup`, `great-scott-map:account:<내부 ID>:conflict-backup` | 충돌 사본 |
+| `great-scott-map:account:<내부 ID>:cloud` | 동기화 상태 |
+| `great-scott-theme` | 테마 |
+
+- 이 키들은 서버에 올리지 않고 백업 파일에도 넣지 않습니다(`LOCAL_ONLY`). 서버와 백업에는 `personal` 만 갑니다
+- 저장 상태의 사용량 표는 같은 주소(https://pauly-archive.github.io)의 모든 localStorage 키를 앱 이름 접두사로 나누어 셉니다. 글자 하나를 2바이트(UTF-16)로 셉니다. Playwright Chromium 에서 재 보니 키와 값을 합쳐 5,242,880 글자까지 들어가므로 가득 차면 비율이 약 200% 로 보입니다. 공통 계산 방식이라 모든 앱에서 함께 고칠 때 맞춥니다
+- 한도 안내의 출처: MDN Storage quotas and eviction criteria, Web Storage 구역(https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria#web_storage) 의 "Browsers can store up to 5 MiB of local storage, and 5 MiB of session storage per origin." (2026-12-25 확인)
+- localStorage 에 쓰다가 가득 차면(QuotaExceededError) 기존 값은 그대로 두고 최근 문제에 저장 공간으로 남깁니다. 로그인 중이면 동기화 상태를 오류로 바꿉니다
+
 ## 백업 파일
 
 ```json
