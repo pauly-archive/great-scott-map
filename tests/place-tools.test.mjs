@@ -28,3 +28,19 @@ test('메모 검색은 내 기록이 있는 장소의 이름과 메모만 봅니
   assert.equal(memoMatch(place, { favorite: true, visited: false }, '창가'), false);
   assert.equal(memoMatch(place, { favorite: true, visited: false }, '주소'), false);
 });
+test('방문 날짜로 정렬하고 날짜가 없는 기록은 원래 순서대로 끝에 둡니다', async () => {
+  const { sortPlaces } = await import('../dist/place-tools.mjs');
+  const list = ['라', '가', '다', '나', '마'].map((name) => ({ name }));
+  const visits = { 가: '2026-12-01', 나: '2026-11-20', 다: '2026-12-01', 마: '2026-12-10' };
+  const personalOf = (x) => x.name in visits ? { favorite: false, visited: true, visitedAt: visits[x.name] } : x.name === '라' ? { favorite: true, visited: false } : undefined;
+  const names = (sort) => sortPlaces(list, sort, { personalOf }).map((x) => x.name).join('');
+  assert.equal(names('visited-desc'), '마가다나라');
+  assert.equal(names('visited-asc'), '나가다마라');
+  assert.equal(names('name'), '가나다라마');
+  assert.equal(names('date'), '라가다나마');
+  const noDates = [{ name: '나' }, { name: '가' }];
+  assert.deepEqual(sortPlaces(noDates, 'visited-desc', { personalOf: () => ({ visitedAt: 'bad' }) }).map((x) => x.name), ['나', '가']);
+  const rated = sortPlaces(list, 'rating', { ratingOf: (x) => ({ 가: 3, 나: 5 })[x.name] ?? -1 }).map((x) => x.name);
+  assert.deepEqual(rated.slice(0, 2), ['나', '가']);
+  assert.equal(list.map((x) => x.name).join(''), '라가다나마');
+});

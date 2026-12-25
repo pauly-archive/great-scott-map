@@ -23,3 +23,20 @@ export function memoMatch(place, record, needle) {
   if (!record) return false;
   return matchText(place.name, needle) || matchText(record.memo, needle);
 }
+
+/**
+ * 장소를 정렬합니다. date 는 원래 순서(글 날짜 최신순)를 그대로 둡니다.
+ * visited-desc 와 visited-asc 는 내 방문 날짜 순서이고, 방문 날짜가 없는 장소는 끝에 원래 순서대로 둡니다. 같은 날은 이름순입니다.
+ */
+export function sortPlaces(list, sort, { personalOf = () => undefined, ratingOf = () => -1 } = {}) {
+  const out = [...list];
+  const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
+  if (sort === 'rating') return out.sort((a, b) => ratingOf(b) - ratingOf(a));
+  if (sort === 'name') return out.sort(byName);
+  if (sort !== 'visited-desc' && sort !== 'visited-asc') return out;
+  const day = (x) => { const d = personalOf(x)?.visitedAt; return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ''; };
+  const dated = out.filter((x) => day(x)), undated = out.filter((x) => !day(x));
+  const sign = sort === 'visited-asc' ? 1 : -1;
+  dated.sort((a, b) => sign * day(a).localeCompare(day(b)) || byName(a, b));
+  return [...dated, ...undated];
+}
