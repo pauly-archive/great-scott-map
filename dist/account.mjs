@@ -1,4 +1,7 @@
 import { APP, OWNER_KEY, onLocalChange, replaceLocal, owner, recordPrefix, records, selectOwner, validateRecords, progressKey, validPersonal } from "./record-scope.mjs";
+// 로그인은 이 탭의 sessionStorage 에 둔 Google ID 토큰으로만 유지합니다.
+// 토큰이 끝나거나(발급 뒤 1시간) 탭을 닫으면 풀리고, 사용자가 Google 버튼을 다시 눌러야 합니다.
+// 자동 다시 로그인(One Tap 자동 선택, 포커스 때 prompt 호출, 쿠키로 세션 잇기)은 쓰지 않습니다. 이 앱은 쿠키를 만들지 않습니다.
 const API_BASE = "https://pauly-api.pauly1234.workers.dev";
 const GOOGLE_CLIENT_ID = "297174594193-r6801jnhgkg6turee9nhutbdujpsqc5s.apps.googleusercontent.com";
 const GSI_SRC = "https://accounts.google.com/gsi/client?hl=ko";
@@ -280,7 +283,6 @@ function disconnect() {
   generation++;
   connecting = false;
   saveToken(null);
-  window.google?.accounts?.id?.disableAutoSelect();
   selectOwner(null);
   stateOwner = null;
   state = { ...OFF };
@@ -320,11 +322,6 @@ function startAutoSync(delayMs = 1e3) {
   const trigger = () => {
     if (!state.enabled || connecting) return;
     if (!validToken()) return;
-    if (!owner()) {
-      const token = loadToken();
-      if (token) void connect(token);
-      return;
-    }
     void syncNow();
   };
   const off = onLocalChange(() => {

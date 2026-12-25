@@ -11,7 +11,7 @@ Object.defineProperty(globalThis,'localStorage',{value:new Storage(),configurabl
 Object.defineProperty(globalThis,'sessionStorage',{value:new Storage(),configurable:true});
 globalThis.window=new EventTarget();
 const {owner,selectOwner,placeId,togglePlace,records,readPersonal}=await import('../dist/record-scope.mjs');
-const {connect,disconnect,syncNow,reloadAccount,importGuest,getCloud,withdraw}=await import('../dist/account.mjs');
+const {connect,disconnect,syncNow,reloadAccount,importGuest,getCloud,withdraw,startAutoSync}=await import('../dist/account.mjs');
 const jwt=id=>'x.'+Buffer.from(JSON.stringify({sub:id,name:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.x';
 const a=placeId('합성 장소 1','합성 주소 1'),b=placeId('합성 장소 2','합성 주소 2');
 function fake(){
@@ -70,4 +70,31 @@ test('로그아웃 뒤 기록은 게스트에만 저장하고 계정 기록과 �
  const s=fake();await connect(jwt('a'),s.f);togglePlace(a,'favorite');await syncNow(s.f);const n=s.calls.length,saved=JSON.stringify(s.db.get('a'));
  disconnect();assert.equal(owner(),null);togglePlace(b,'visited');await syncNow(s.f);
  assert.equal(records(null).personal[b].visited,true);assert.equal(readPersonal('a')[b],undefined);assert.equal(s.calls.length,n);assert.equal(JSON.stringify(s.db.get('a')),saved);
+});
+test('토큰이 없거나 끝나면 포커스와 화면 복귀로 Google 로그인을 부르지 않습니다',async()=>{
+ const gsi=[],id={};for(const k of ['initialize','prompt','renderButton','disableAutoSelect','cancel'])id[k]=()=>gsi.push(k);
+ window.google={accounts:{id}};
+ const doc=new EventTarget();let cookies=0;doc.visibilityState='visible';Object.defineProperty(doc,'cookie',{get:()=>'',set:()=>{cookies++}});
+ globalThis.document=doc;
+ try{
+  const s=fake();await connect(jwt('a'),s.f);togglePlace(a,'favorite');await syncNow(s.f);
+  sessionStorage.clear();reloadAccount();
+  const prev=globalThis.fetch;let fetched=0;globalThis.fetch=async(...x)=>{fetched++;return s.f(...x)};
+  const stop=startAutoSync(0);
+  try{
+   for(let i=0;i<3;i++){doc.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('pageshow'))}
+   togglePlace(b,'visited');await new Promise(r=>setTimeout(r,20));
+  }finally{stop();globalThis.fetch=prev}
+  assert.equal(getCloud().status,'reconnect');assert.equal(fetched,0);assert.equal(owner(),'a');assert.equal(readPersonal()[b].visited,true);
+  const old='x.'+Buffer.from(JSON.stringify({sub:'a',exp:Math.floor(Date.now()/1000)-60})).toString('base64url')+'.x';
+  await connect(old,s.f);assert.equal(getCloud().status,'reconnect');assert.equal(sessionStorage.getItem('great-scott-map:id-token'),null);
+  disconnect();
+  assert.deepEqual(gsi,[]);assert.equal(cookies,0);
+ }finally{delete window.google;delete globalThis.document}
+});
+test('자동 다시 로그인 코드와 쿠키 쓰기가 없습니다',async()=>{
+ const {readdir,readFile}=await import('node:fs/promises');const dir=new URL('../dist/',import.meta.url);
+ for(const f of (await readdir(dir)).filter(f=>/\.m?js$/.test(f))){
+  assert.doesNotMatch(await readFile(new URL(f,dir),'utf8'),/auto_select|\.prompt\(|resumeSession|document\.cookie|disableAutoSelect/,f);
+ }
 });

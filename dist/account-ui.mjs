@@ -10,7 +10,8 @@ export function mountAccount() {
   function render(){
     const state=getCloud(), login=!state.enabled||state.status==='reconnect';
     status.textContent=labels[state.status];
-    note.textContent=error||state.error||(state.enabled?state.email+' / '+(state.lastSyncedAt?new Date(state.lastSyncedAt).toLocaleString('ko-KR'):'아직 동기화하지 않았습니다.'):'로그인하지 않아도 이 브라우저에 내 장소를 저장할 수 있습니다.');
+    const info=!state.enabled?'로그인하지 않아도 이 브라우저에 내 장소를 저장할 수 있습니다.':state.status==='reconnect'?state.email+' / 로그인이 끝났습니다. 아래 Google 버튼으로 다시 연결합니다. 로그인은 탭을 닫거나 1시간이 지나면 끝납니다.':state.email+' / '+(state.lastSyncedAt?new Date(state.lastSyncedAt).toLocaleString('ko-KR'):'아직 동기화하지 않았습니다.');
+    note.textContent=error||state.error||info;
     google.hidden=!login;
     if(panel.open&&login&&!rendered){rendered=true;void renderGoogleButton(google,t=>void connect(t)).catch(e=>{error=e.message;note.textContent=error;rendered=false})}
     if(!login){google.replaceChildren();rendered=false}
