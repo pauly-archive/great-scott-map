@@ -4,7 +4,7 @@ from pathlib import Path
 
 root = Path("dist")
 # 모듈은 가져오는 쪽보다 먼저 판 번호를 붙입니다. 같은 모듈은 모든 파일에서 같은 주소로 불러야 한 번만 실행됩니다.
-MODULES = ("pauly-common.mjs", "record-scope.mjs", "account.mjs", "storage-ui.mjs", "account-ui.mjs", "app.js")
+MODULES = ("pauly-common.mjs", "record-scope.mjs", "place-tools.mjs", "account.mjs", "storage-ui.mjs", "account-ui.mjs", "app.js")
 names = {}
 
 def stamped(name, data):

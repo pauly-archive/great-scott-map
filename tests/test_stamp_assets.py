@@ -29,7 +29,7 @@ class StampTests(unittest.TestCase):
                     self.assertTrue((dist / ref).exists(), ref)
                     if ref.endswith((".mjs", ".js")):
                         todo.append(ref)
-            for module in ("pauly-common", "record-scope", "account", "storage-ui", "account-ui"):
+            for module in ("pauly-common", "record-scope", "place-tools", "account", "storage-ui", "account-ui"):
                 self.assertTrue(any(n.startswith(module + ".") for n in seen), module)
 
 if __name__ == "__main__":

@@ -10,10 +10,12 @@
 | 로그인함 | `great-scott-map:account:<내부 ID>:personal` | `/api/v1/projects/great-scott-map/records/data` |
 
 ```json
-{ "app": "great-scott-map", "savedAt": "2026-12-23T00:00:00.000Z", "data": { "personal": { "<장소 ID>": { "favorite": true, "visited": true, "visitedAt": "2026-12-01" } } } }
+{ "app": "great-scott-map", "savedAt": "2026-12-23T00:00:00.000Z", "data": { "personal": { "<장소 ID>": { "favorite": true, "visited": true, "visitedAt": "2026-12-01", "memo": "창가 자리가 조용합니다" } } } }
 ```
 
-- 장소마다 즐겨찾기와 방문 여부와 방문 날짜만 둡니다. 방문 날짜는 YYYY-MM-DD 모양만 받습니다
+- 장소마다 즐겨찾기와 방문 여부와 방문 날짜와 내 메모만 둡니다. 방문 날짜는 YYYY-MM-DD 모양만 받습니다
+- 내 메모(`memo`)는 사용자가 쓴 200자 안의 한 줄 글이고 없어도 됩니다. 빈칸 여러 개와 줄바꿈은 빈칸 하나로 줄이고 NFC 로 맞춰 저장합니다. 즐겨찾기와 방문 기록이 없어도 메모가 있으면 장소 기록을 남깁니다
+- 2026-12-25 메모를 더하기 전의 화면이 열려 있으면 메모가 든 기록을 형식 오류로 보고 덮어쓰지 않은 채 멈춥니다. 새로 고치면 새 화면이 읽습니다
 - 공개 RSS 와 글 내용과 주소 원문은 서버에 올리지 않습니다
 - 내려받은 기록은 `personal` 말고 다른 항목이 있거나 모양이 틀리면 쓰지 않습니다
 

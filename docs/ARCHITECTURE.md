@@ -20,7 +20,8 @@ flowchart LR
 | 파일 | 맡는 일 |
 | --- | --- |
 | `dist/index.html` | 화면 틀 |
-| `dist/app.js` | 지도 타일 그리기와 점과 목록과 검색과 거르기와 정렬 |
+| `dist/app.js` | 지도 타일 그리기와 점과 목록과 검색과 거르기와 정렬과 내 메모 편집 |
+| `dist/place-tools.mjs` | 한글 조합 중 검색어 정리와 메모 검색 같은 목록용 순수 함수 |
 | `dist/account.mjs` | Google 로그인과 pauly-api 동기화와 충돌 처리와 기록 삭제와 백업 파일 읽고 쓰기 |
 | `dist/pauly-common.mjs` | pauly-archive 앱 공통 백업 형식과 저장 공간 계산과 최근 문제 기록 |
 | `dist/storage-ui.mjs` | 저장 상태 펼침 영역. 브라우저 저장 공간과 동기화와 최근 문제와 기록 파일 |

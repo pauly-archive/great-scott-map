@@ -10,7 +10,7 @@ class Storage {
 Object.defineProperty(globalThis,'localStorage',{value:new Storage(),configurable:true});
 Object.defineProperty(globalThis,'sessionStorage',{value:new Storage(),configurable:true});
 globalThis.window=new EventTarget();
-const {owner,selectOwner,placeId,togglePlace,records,readPersonal,statusLog}=await import('../dist/record-scope.mjs');
+const {owner,selectOwner,placeId,togglePlace,records,readPersonal,statusLog,setMemo,validPersonal}=await import('../dist/record-scope.mjs');
 const {storageUsage,minutesLeft}=await import('../dist/pauly-common.mjs');
 const {connect,disconnect,syncNow,reloadAccount,importGuest,getCloud,withdraw,startAutoSync,exportBackup,readBackup,applyImport,conflictBackupFile,resolveConflict,loginExpiry}=await import('../dist/account.mjs');
 const jwt=id=>'x.'+Buffer.from(JSON.stringify({sub:id,name:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.x';
@@ -190,4 +190,15 @@ test('브라우저 저장 공간 사용량은 이 앱의 모든 키를 이 앱 �
  const by=Object.fromEntries(rows.map(r=>[r.app,r]));
  assert.equal(by['great-scott-map'].keys,4);assert.equal(by['art-lab'].keys,1);assert.equal(by['기타'].keys,1);
  assert.equal(by['great-scott-map'].bytes,[...m].slice(0,4).reduce((n,[k,v])=>n+(k.length+v.length)*2,0));
+});
+test('내 메모는 200자 안에서 저장하고 메모만 있는 장소 기록도 남깁니다',()=>{
+ setMemo(a,'  창가   자리가\n좋음  ');assert.deepEqual(readPersonal()[a],{favorite:false,visited:false,memo:'창가 자리가 좋음'});
+ togglePlace(a,'favorite');togglePlace(a,'favorite');assert.equal(readPersonal()[a].memo,'창가 자리가 좋음');
+ setMemo(a,'카페'.normalize('NFD'));assert.equal(readPersonal()[a].memo,'카페');
+ assert.throws(()=>setMemo(a,'가'.repeat(201)),/200자/);setMemo(a,'가'.repeat(200));assert.equal(readPersonal()[a].memo.length,200);
+ setMemo(a,'   ');assert.equal(readPersonal()[a],undefined);
+ assert.equal(validPersonal({[a]:{favorite:true,visited:false,memo:''}}),false);
+ assert.equal(validPersonal({[a]:{favorite:true,visited:false,memo:1}}),false);
+ assert.equal(validPersonal({[a]:{favorite:true,visited:false,note:'x'}}),false);
+ setMemo(b,'메모');const back=readBackup(exportBackup().text);assert.equal(back.personal[b].memo,'메모');
 });

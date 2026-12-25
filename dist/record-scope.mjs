@@ -36,12 +36,15 @@ export function selectOwner(id) {
   else localStorage.removeItem(OWNER_KEY);
   window.dispatchEvent(new Event(REPLACE));
 }
+// 내 메모는 사용자가 장소에 붙이는 짧은 글입니다. 공개 글 내용이나 주소 원문은 넣지 않습니다.
+export const MEMO_MAX = 200;
 export function validPersonal(v) {
   return !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 5000 &&
     Object.entries(v).every(([id,p]) => /^p-[a-f0-9]{16}$/.test(id) && p && typeof p === 'object' &&
-      Object.keys(p).every(k => ['favorite','visited','visitedAt'].includes(k)) &&
+      Object.keys(p).every(k => ['favorite','visited','visitedAt','memo'].includes(k)) &&
       typeof p.favorite === 'boolean' && typeof p.visited === 'boolean' &&
-      (p.visitedAt === undefined || (typeof p.visitedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.visitedAt))));
+      (p.visitedAt === undefined || (typeof p.visitedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.visitedAt))) &&
+      (p.memo === undefined || (typeof p.memo === 'string' && p.memo.length > 0 && p.memo.length <= MEMO_MAX)));
 }
 export function readPersonal(id = owner()) {
   const raw = localStorage.getItem(progressKey(id));
@@ -74,7 +77,18 @@ export function togglePlace(id, field, scope = owner()) {
     if (next.visited) next.visitedAt = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
     else delete next.visitedAt;
   }
-  if (!next.favorite && !next.visited) delete data[id]; else data[id]=next;
+  if (!next.favorite && !next.visited && !next.memo) delete data[id]; else data[id]=next;
+  writePersonal(data, scope);
+}
+// 장소에 내 메모를 남기거나 지웁니다. 빈 칸이면 메모를 지우고 즐겨찾기와 방문 기록이 없으면 장소 기록도 지웁니다.
+export function setMemo(id, text, scope = owner()) {
+  if (scope !== owner()) throw Error('계정이 변경되었습니다. 다시 선택해 주세요.');
+  if (!/^p-[a-f0-9]{16}$/.test(id)) throw Error('장소 기록 형식이 맞지 않습니다.');
+  const memo = String(text ?? '').normalize('NFC').replace(/\s+/g,' ').trim();
+  if (memo.length > MEMO_MAX) throw Error('메모는 ' + MEMO_MAX + '자까지 남길 수 있습니다.');
+  const data = readPersonal(scope), next = { ...(data[id] ?? { favorite:false, visited:false }) };
+  if (memo) next.memo = memo; else delete next.memo;
+  if (!next.favorite && !next.visited && !next.memo) delete data[id]; else data[id]=next;
   writePersonal(data, scope);
 }
 // 지금 저장 공간의 내 장소 기록 전체를 바꾸고 자동 동기화에 알립니다.
