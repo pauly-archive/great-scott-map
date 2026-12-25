@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+const C = await import('../dist/pauly-common.mjs')
+const mem = (init = {}) => { const m = new Map(Object.entries(init)); return { get length() { return m.size }, key: i => [...m.keys()][i] ?? null, getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
+test('백업 파일 왕복과 거절', () => {
+  const f = C.makeBackup('art-lab', { saved: [1], ':x': 1, __proto__x: 2 }, 'export', new Date('2026-12-25T00:00:00Z'))
+  assert.equal(C.backupFileName('art-lab', 'export', new Date('2026-12-25T00:00:00Z')), 'art-lab-backup-2026-12-25.json')
+  const r = C.parseBackup(C.backupText(f), 'art-lab')
+  assert.ok(r.ok && !r.legacy && 'saved' in r.data && !(':x' in r.data))
+  assert.equal(C.parseBackup(C.backupText(f), 'cooking-lab').ok, false)
+  assert.equal(C.parseBackup('{', 'art-lab').ok, false)
+  assert.equal(C.parseBackup(JSON.stringify({ ...f, version: 2 }), 'art-lab').ok, false)
+  const old = C.parseBackup(JSON.stringify({ app: 'art-lab', data: { a: 1 } }), 'art-lab', raw => raw.app === 'art-lab' ? raw.data : null)
+  assert.ok(old.ok && old.legacy && old.data.a === 1)
+  assert.equal(C.parseBackup(JSON.stringify({ hello: 1 }), 'art-lab').ok, false)
+  const proto = C.parseBackup('{"format":"pauly-archive-backup","version":1,"app":"a","data":{"__proto__":{"x":1},"ok":1}}', 'a')
+  assert.ok(proto.ok && Object.keys(proto.data).join() === 'ok' && ({}).x === undefined)
+})
+test('저장 공간 계산', () => {
+  const s = mem({ 'art-lab:theme': 'light', 'great-scott-theme': 'dark', 'music-lab-progress': 'x', 'other': 'yy', 'certdeck:aice:v1': '{}' })
+  const rows = C.storageUsage(s)
+  const by = Object.fromEntries(rows.map(r => [r.app, r]))
+  assert.equal(by['art-lab'].bytes, ('art-lab:theme'.length + 5) * 2)
+  assert.equal(by['great-scott-map'].keys, 1)
+  assert.equal(by['music-lab'].keys, 1)
+  assert.equal(by['기타'].keys, 1)
+  assert.equal(C.totalBytes(rows), rows.reduce((a, r) => a + r.bytes, 0))
+  assert.equal(C.formatBytes(1536), '1.5 KB')
+})
+test('최근 문제 기록', () => {
+  const s = mem()
+  const log = C.createStatusLog('art-lab:status-log', s)
+  log.add('sync', '실패', 1000); log.add('sync', '실패', 2000); log.add('storage', '가득 참', 3000)
+  assert.equal(log.list().length, 2)
+  assert.equal(log.list()[0].kind, 'storage')
+  for (let i = 0; i < 30; i++) log.add('sync', 'e' + i, 10_000 + i * 70_000)
+  assert.equal(log.list().length, C.MAX_STATUS_EVENTS)
+  const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError') }, removeItem: () => {} }
+  const l2 = C.createStatusLog('k', full); l2.add('storage', 'x'); assert.equal(l2.list().length, 1)
+  log.clear(); assert.equal(log.list().length, 0)
+  assert.equal(C.minutesLeft(Date.now() / 1000 + 600), 10)
+  assert.equal(C.minutesLeft(1), null)
+})

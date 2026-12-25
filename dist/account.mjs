@@ -1,4 +1,5 @@
-import { APP, OWNER_KEY, onLocalChange, replaceLocal, owner, recordPrefix, records, selectOwner, validateRecords, progressKey, validPersonal } from "./record-scope.mjs";
+import { APP, OWNER_KEY, REPLACE, onLocalChange, replaceLocal, owner, recordPrefix, records, selectOwner, validateRecords, progressKey, validPersonal, writePersonal } from "./record-scope.mjs";
+import { makeBackup, backupText, backupFileName, parseBackup } from "./pauly-common.mjs";
 // 로그인은 이 탭의 sessionStorage 에 둔 Google ID 토큰으로만 유지합니다.
 // 토큰이 끝나거나(발급 뒤 1시간) 탭을 닫으면 풀리고, 사용자가 Google 버튼을 다시 눌러야 합니다.
 // 자동 다시 로그인(One Tap 자동 선택, 포커스 때 prompt 호출, 쿠키로 세션 잇기)은 쓰지 않습니다. 이 앱은 쿠키를 만들지 않습니다.
@@ -157,10 +158,69 @@ let generation = 0;
 let connecting = false;
 const CONFLICT = "\uB450 \uAE30\uAE30\uC758 \uAE30\uB85D\uC774 \uB2E4\uB985\uB2C8\uB2E4. \uC5B4\uB290 \uCABD\uC744 \uC0AC\uC6A9\uD560\uC9C0 \uB85C\uADF8\uC778 \uD654\uBA74\uC5D0\uC11C \uC120\uD0DD\uD574 \uC8FC\uC138\uC694. \uAE30\uC874 \uAE30\uB85D\uC740 \uC790\uB3D9\uC73C\uB85C \uB36E\uC5B4\uC4F0\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.";
 const backupKey = () => recordPrefix() + "conflict-backup";
+// 충돌이나 가져오기 때 지금 기록을 pauly-archive 공통 백업 형식(kind: conflict-backup)으로 남깁니다.
 function preserve(data) {
-  localStorage.setItem(backupKey(), JSON.stringify({ app: APP, exportedAt: (/* @__PURE__ */ new Date()).toISOString(), data }, null, 2));
+  localStorage.setItem(backupKey(), backupText(makeBackup(APP, data, "conflict-backup")));
 }
-const conflictBackup = () => localStorage.getItem(backupKey());
+// 2026-12-25 전 형식: { app, exportedAt, data } (format 과 version 이 없음)
+const legacyBackup = (raw) => raw.app === APP && !("format" in raw) && raw.data && typeof raw.data === "object" && !Array.isArray(raw.data) ? raw.data : null;
+const validDate = (s) => typeof s === "string" && !Number.isNaN(Date.parse(s)) ? new Date(s) : null;
+/** 남아 있는 충돌 사본을 공통 형식 파일로 돌려줍니다. 예전 형식으로 남은 사본도 바꿔서 돌려줍니다. 없으면 null. */
+function conflictBackupFile() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(backupKey());
+  } catch {
+  }
+  if (!raw) return null;
+  const parsed = parseBackup(raw, APP, legacyBackup);
+  if (!parsed.ok) return null;
+  const at = validDate(parsed.exportedAt) ?? /* @__PURE__ */ new Date();
+  return { name: backupFileName(APP, "conflict-backup", at), text: backupText(makeBackup(APP, parsed.data, "conflict-backup", at)) };
+}
+/** 지금 보고 있는 저장 공간(로그인 전 공간이나 계정 공간)의 기록을 내보냅니다. */
+function exportBackup(now = /* @__PURE__ */ new Date()) {
+  return { name: backupFileName(APP, "export", now), text: backupText(makeBackup(APP, snapshot(), "export", now)) };
+}
+const MAX_PLACES = 5e3;
+/**
+ * 백업 파일을 읽고 장소 기록마다 모양을 검사합니다. 파일을 쓰지는 않습니다.
+ * 돌려주는 값: { ok: true, personal, count, dropped, legacy, exportedAt } 또는 { ok: false, error }
+ */
+function readBackup(text) {
+  const parsed = parseBackup(text, APP, legacyBackup);
+  if (!parsed.ok) return parsed;
+  let dropped = 0;
+  const entries = [];
+  for (const [key, value] of Object.entries(parsed.data)) {
+    if (key !== "personal" || !value || typeof value !== "object" || Array.isArray(value)) {
+      dropped++;
+      continue;
+    }
+    for (const [id, place] of Object.entries(value)) {
+      if (validPersonal({ [id]: place })) entries.push([id, place]);
+      else dropped++;
+    }
+  }
+  if (!entries.length) return { ok: false, error: dropped ? `가져올 수 있는 장소 기록이 없습니다. (버린 항목 ${dropped}개)` : "가져올 장소 기록이 없습니다." };
+  if (entries.length > MAX_PLACES) return { ok: false, error: "장소 기록이 너무 많습니다." };
+  return { ok: true, personal: Object.fromEntries(entries), count: entries.length, dropped, legacy: parsed.legacy, exportedAt: parsed.exportedAt };
+}
+/**
+ * 읽은 기록을 지금 저장 공간에 합칩니다. 지금 기록은 먼저 충돌 사본으로 남깁니다(비어 있으면 이전 사본을 지우지 않게 건너뜁니다).
+ * 같은 장소는 파일 내용이 이기고 나머지 장소는 그대로 둡니다. 로그인 중이면 평소 자동 동기화가 올립니다.
+ */
+function applyImport(personal) {
+  const current = snapshot();
+  const now = validPersonal(current.personal) ? current.personal : {};
+  const merged = { ...now, ...personal };
+  if (!validPersonal(merged)) throw new Error("합친 장소 기록이 너무 많거나 형식이 맞지 않습니다.");
+  const preserved = Object.keys(now).length > 0;
+  if (preserved) preserve(current);
+  writePersonal(merged);
+  window.dispatchEvent(new Event(REPLACE));
+  return { total: Object.keys(merged).length, preserved };
+}
 async function syncOnce(fetcher, choice) {
   const token = validToken();
   if (!token || !owner() || connecting) return;
@@ -393,15 +453,18 @@ export {
   AuthExpired,
   GOOGLE_CLIENT_ID,
   LOCAL_ONLY,
-  conflictBackup,
+  applyImport,
+  conflictBackupFile,
   connect,
   disconnect,
+  exportBackup,
   getCloud,
   guestRecords,
   importGuest,
   loadGsi,
   mergeData,
   planSync,
+  readBackup,
   readClaims,
   readRemote,
   reloadAccount,

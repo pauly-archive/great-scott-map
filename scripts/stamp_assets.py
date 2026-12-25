@@ -3,23 +3,32 @@ import hashlib
 from pathlib import Path
 
 root = Path("dist")
+# 모듈은 가져오는 쪽보다 먼저 판 번호를 붙입니다. 같은 모듈은 모든 파일에서 같은 주소로 불러야 한 번만 실행됩니다.
+MODULES = ("pauly-common.mjs", "record-scope.mjs", "account.mjs", "storage-ui.mjs", "account-ui.mjs", "app.js")
+names = {}
+
 def stamped(name, data):
     p = Path(name)
     output = f"{p.stem}.{hashlib.sha256(data).hexdigest()[:12]}{p.suffix}"
     (root / output).write_bytes(data)
     return output
 
-data_name = stamped("places.json", (root / "places.json").read_bytes())
-config_name = stamped("map-config.json", (root / "map-config.json").read_bytes())
-scope_name = stamped("record-scope.mjs", (root / "record-scope.mjs").read_bytes())
-account_name = stamped("account.mjs", (root / "account.mjs").read_text(encoding="utf-8").replace("./record-scope.mjs","./"+scope_name).encode("utf-8"))
-ui_name = stamped("account-ui.mjs", (root / "account-ui.mjs").read_text(encoding="utf-8").replace("./account.mjs","./"+account_name).encode("utf-8"))
-js = (root / "app.js").read_text(encoding="utf-8").replace("./places.json", "./" + data_name).replace("./map-config.json", "./" + config_name).replace("./record-scope.mjs","./"+scope_name).replace("./account.mjs","./"+account_name).replace("./account-ui.mjs","./"+ui_name)
-js_name = stamped("app.js", js.encode("utf-8"))
+def stamp_text(name):
+    text = (root / name).read_text(encoding="utf-8")
+    for old, new in names.items():
+        text = text.replace("./" + old, "./" + new)
+    names[name] = stamped(name, text.encode("utf-8"))
+    return names[name]
+
+for data_file in ("places.json", "map-config.json"):
+    names[data_file] = stamped(data_file, (root / data_file).read_bytes())
+for module in MODULES:
+    stamp_text(module)
+js_name = names["app.js"]
 css_name = stamped("style.css", (root / "style.css").read_bytes())
 index = root / "index.html"
 index.write_text(index.read_text(encoding="utf-8").replace("./app.js", "./" + js_name).replace("./style.css", "./" + css_name), encoding="utf-8")
-print(f"Versioned static assets: {js_name}, {css_name}, {data_name}")
+print(f"Versioned static assets: {js_name}, {css_name}, {names['places.json']}")
 
 theme_name = stamped("theme.js", (root / "theme.js").read_bytes())
 for detail in root.glob("posts/*/index.html"):

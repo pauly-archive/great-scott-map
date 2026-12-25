@@ -11,7 +11,7 @@ Object.defineProperty(globalThis,'localStorage',{value:new Storage(),configurabl
 Object.defineProperty(globalThis,'sessionStorage',{value:new Storage(),configurable:true});
 globalThis.window=new EventTarget();
 const {owner,selectOwner,placeId,togglePlace,records,readPersonal}=await import('../dist/record-scope.mjs');
-const {connect,disconnect,syncNow,reloadAccount,importGuest,getCloud,withdraw,startAutoSync}=await import('../dist/account.mjs');
+const {connect,disconnect,syncNow,reloadAccount,importGuest,getCloud,withdraw,startAutoSync,exportBackup,readBackup,applyImport,conflictBackupFile,resolveConflict}=await import('../dist/account.mjs');
 const jwt=id=>'x.'+Buffer.from(JSON.stringify({sub:id,name:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.x';
 const a=placeId('합성 장소 1','합성 주소 1'),b=placeId('합성 장소 2','합성 주소 2');
 function fake(){
@@ -97,4 +97,65 @@ test('자동 다시 로그인 코드와 쿠키 쓰기가 없습니다',async()=>
  for(const f of (await readdir(dir)).filter(f=>/\.m?js$/.test(f))){
   assert.doesNotMatch(await readFile(new URL(f,dir),'utf8'),/auto_select|\.prompt\(|resumeSession|document\.cookie|disableAutoSelect/,f);
  }
+});
+test('백업 파일은 공통 형식으로 왕복하고 다른 앱과 다른 버전과 깨진 파일을 거절합니다',()=>{
+ togglePlace(a,'favorite');togglePlace(b,'visited');
+ const file=exportBackup(new Date('2026-12-25T03:00:00Z'));
+ assert.equal(file.name,'great-scott-map-backup-2026-12-25.json');
+ const raw=JSON.parse(file.text);
+ assert.deepEqual([raw.format,raw.version,raw.app,raw.kind,raw.exportedAt],['pauly-archive-backup',1,'great-scott-map','export','2026-12-25T03:00:00.000Z']);
+ assert.deepEqual(raw.data,records());
+ const back=readBackup(file.text);
+ assert.ok(back.ok&&!back.legacy&&back.count===2&&back.dropped===0);assert.deepEqual(back.personal,records().personal);
+ assert.match(readBackup(JSON.stringify({...raw,app:'art-lab'})).error,/다른 앱/);
+ assert.match(readBackup(JSON.stringify({...raw,version:2})).error,/버전/);
+ assert.match(readBackup('{').error,/JSON/);
+ assert.equal(readBackup(JSON.stringify({app:'art-lab',data:{personal:{}}})).ok,false);
+ assert.match(readBackup(JSON.stringify({...raw,data:{}})).error,/없습니다/);
+});
+test('예전 형식을 읽고 모양이 틀린 항목과 원형 키를 버립니다',()=>{
+ const old=JSON.stringify({app:'great-scott-map',exportedAt:'2026-12-01T00:00:00.000Z',data:{personal:{[a]:{favorite:true,visited:false}}}});
+ const r=readBackup(old);assert.ok(r.ok&&r.legacy&&r.count===1&&r.personal[a].favorite===true);
+ const text='{"format":"pauly-archive-backup","version":1,"app":"great-scott-map","kind":"export","exportedAt":"2026-12-25T00:00:00.000Z","data":{"__proto__":{"polluted":1},"other":1,"personal":{"__proto__":{"favorite":true,"visited":false},"'+a+'":{"favorite":true,"visited":true,"visitedAt":"2026-12-01"},"'+b+'":{"favorite":"yes","visited":false},"bad-id":{"favorite":true,"visited":false}}}}';
+ const p=readBackup(text);
+ assert.ok(p.ok);assert.deepEqual(Object.keys(p.personal),[a]);assert.equal(p.dropped,4);
+ assert.equal(({}).polluted,undefined);assert.equal(Object.getPrototypeOf(p.personal),Object.prototype);
+});
+test('가져오기는 지금 기록을 충돌 사본으로 남기고 같은 장소만 파일 내용으로 바꿉니다',()=>{
+ const c=placeId('합성 장소 3','합성 주소 3');
+ togglePlace(a,'favorite');togglePlace(c,'favorite');const before=records();
+ const r=applyImport({[a]:{favorite:false,visited:true,visitedAt:'2026-12-02'},[b]:{favorite:true,visited:false}});
+ assert.deepEqual(r,{total:3,preserved:true});
+ assert.deepEqual(readPersonal()[a],{favorite:false,visited:true,visitedAt:'2026-12-02'});assert.equal(readPersonal()[b].favorite,true);assert.equal(readPersonal()[c].favorite,true);
+ const copy=conflictBackupFile();assert.match(copy.name,/^great-scott-map-conflict-backup-\d{4}-\d{2}-\d{2}\.json$/);
+ const saved=JSON.parse(copy.text);assert.equal(saved.format,'pauly-archive-backup');assert.equal(saved.kind,'conflict-backup');assert.deepEqual(saved.data,before);
+ localStorage.removeItem('great-scott-map:personal');
+ assert.deepEqual(applyImport({[b]:{favorite:true,visited:false}}),{total:1,preserved:false});assert.deepEqual(JSON.parse(conflictBackupFile().text).data,before);
+});
+test('예전 형식으로 남은 충돌 사본도 공통 형식으로 내려받습니다',()=>{
+ assert.equal(conflictBackupFile(),null);
+ localStorage.setItem('great-scott-map:conflict-backup',JSON.stringify({app:'great-scott-map',exportedAt:'2026-12-20T10:00:00.000Z',data:{personal:{[a]:{favorite:true,visited:false}}}},null,2));
+ const f=conflictBackupFile();assert.equal(f.name,'great-scott-map-conflict-backup-2026-12-20.json');
+ const j=JSON.parse(f.text);assert.deepEqual([j.format,j.version,j.kind,j.exportedAt],['pauly-archive-backup',1,'conflict-backup','2026-12-20T10:00:00.000Z']);
+ assert.equal(j.data.personal[a].favorite,true);assert.equal(readBackup(f.text).ok,true);
+});
+test('충돌을 고를 때 남기는 사본도 공통 형식입니다',async()=>{
+ const s=fake();await connect(jwt('a'),s.f);togglePlace(a,'favorite');await syncNow(s.f);togglePlace(b,'visited');
+ s.db.set('a',{version:9,value:{data:{personal:{[a]:{favorite:false,visited:true}}}}});await syncNow(s.f);assert.equal(getCloud().status,'conflict');
+ const prev=globalThis.fetch;globalThis.fetch=s.f;try{await resolveConflict('local')}finally{globalThis.fetch=prev}
+ const saved=JSON.parse(conflictBackupFile().text);assert.equal(saved.kind,'conflict-backup');assert.deepEqual(saved.data,{personal:{[a]:{favorite:false,visited:true}}});
+ assert.equal(s.db.get('a').value.data.personal[b].visited,true);
+});
+test('로그인 중에 가져오면 평소 자동 동기화가 서버에 올립니다',async()=>{
+ const doc=new EventTarget();doc.visibilityState='visible';globalThis.document=doc;
+ try{
+  const s=fake();await connect(jwt('a'),s.f);togglePlace(a,'favorite');await syncNow(s.f);
+  const prev=globalThis.fetch;globalThis.fetch=s.f;const stop=startAutoSync(0);
+  try{
+   applyImport({[b]:{favorite:true,visited:false}});
+   for(let i=0;i<50&&!s.db.get('a').value.data.personal[b];i++)await new Promise(r=>setTimeout(r,10));
+  }finally{stop();globalThis.fetch=prev}
+  const server=s.db.get('a').value.data.personal;assert.equal(server[a].favorite,true);assert.equal(server[b].favorite,true);
+  assert.equal(JSON.parse(localStorage.getItem('great-scott-map:account:a:conflict-backup')).kind,'conflict-backup');
+ }finally{delete globalThis.document}
 });

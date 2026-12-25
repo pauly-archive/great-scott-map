@@ -32,10 +32,8 @@ jobs:
         run: |
           python3 -m unittest discover -s tests
           node --input-type=module --check < dist/app.js
-          node --check dist/account.mjs
-          node --check dist/record-scope.mjs
-          node --check dist/account-ui.mjs
-          node --test tests/account.test.mjs
+          for f in dist/*.mjs; do node --check "$f"; done
+          node --test tests/*.test.mjs
       - name: Restore latest published public snapshot
         run: |
           if curl -fsSL --max-time 20 https://pauly-archive.github.io/great-scott-map/places.json -o /tmp/last-places.json; then

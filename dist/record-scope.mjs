@@ -58,6 +58,11 @@ export function togglePlace(id, field, scope = owner()) {
     else delete next.visitedAt;
   }
   if (!next.favorite && !next.visited) delete data[id]; else data[id]=next;
+  writePersonal(data, scope);
+}
+// 지금 저장 공간의 내 장소 기록 전체를 바꾸고 자동 동기화에 알립니다.
+export function writePersonal(data, scope = owner()) {
+  if (scope !== owner()) throw Error('계정이 변경되었습니다. 다시 선택해 주세요.');
   if (!validPersonal(data)) throw Error('내 장소 기록이 너무 많거나 형식이 맞지 않습니다.');
   localStorage.setItem(progressKey(scope),JSON.stringify(data));
   window.dispatchEvent(new CustomEvent(CHANGE,{detail:'personal'}));

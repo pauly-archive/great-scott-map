@@ -21,7 +21,9 @@ flowchart LR
 | --- | --- |
 | `dist/index.html` | 화면 틀 |
 | `dist/app.js` | 지도 타일 그리기와 점과 목록과 검색과 거르기와 정렬 |
-| `dist/account.mjs` | Google 로그인과 pauly-api 동기화와 충돌 처리와 기록 삭제 |
+| `dist/account.mjs` | Google 로그인과 pauly-api 동기화와 충돌 처리와 기록 삭제와 백업 파일 읽고 쓰기 |
+| `dist/pauly-common.mjs` | pauly-archive 앱 공통 백업 형식과 저장 공간 계산과 최근 문제 기록 |
+| `dist/storage-ui.mjs` | 저장 상태 펼침 영역 |
 | `dist/record-scope.mjs` | 계정별 저장 공간과 내 장소 기록 형식 검사 |
 | `dist/account-ui.mjs` | 내 장소 계정 펼침 영역 |
 | `dist/theme.js` | 테마 |
@@ -34,7 +36,7 @@ flowchart LR
 | `scripts/validate_places.py` | 자료 형식 검사 |
 | `scripts/post_pages.py` | 글마다 짧은 정적 미리보기 페이지 만들기 |
 | `scripts/map_config.py` | 카카오맵 키가 있으면 지도 설정에 넣기 |
-| `scripts/stamp_assets.py` | 정적 파일 주소에 판 번호를 붙여 캐시 문제 막기 |
+| `scripts/stamp_assets.py` | 정적 파일 주소에 판 번호를 붙여 캐시 문제 막기. 모듈은 가져오는 쪽보다 먼저 붙여 모든 파일이 같은 주소로 부릅니다 |
 | `scripts/collect.py` | 블로그 ID 와 글 종류 추정과 글 식별자 도구 |
 | `tests/` | Python 수집 테스트와 계정 동기화 테스트 |
 

@@ -30,3 +30,6 @@
 
 /* 터치 화면에서 작은 지도 점과 목록 링크를 누르기 쉽게 보이지 않는 터치 영역을 넓힙니다 */
 @media (pointer:coarse){.pin::before{content:"";position:absolute;inset:-10px;border-radius:50%}.post-title,.post-search,.post-row a{display:inline-block;padding:6px 0}}
+
+/* 내 장소 계정과 저장 상태를 넓은 화면에서는 나란히, 좁은 화면에서는 위아래로 둡니다 */
+.panel-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;margin:0 0 12px}.panel-row .personal-account{margin:0;min-width:0}.storage-section{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}.storage-section h3{font-size:14px;margin:0;font-weight:650}.import-confirm{border:1px solid var(--line);border-left:3px solid var(--warning);border-radius:5px;background:var(--warning-bg);padding:4px 10px 8px;margin-top:8px}.import-confirm p{color:var(--text)}@media(max-width:760px){.panel-row{grid-template-columns:1fr;gap:8px}}

@@ -6,7 +6,8 @@
 python3 -m unittest discover -s tests
 python3 scripts/validate_places.py
 node --input-type=module --check < dist/app.js
-node --test tests/account.test.mjs
+for f in dist/*.mjs; do node --check "$f"; done
+node --test tests/*.test.mjs
 python3 -m http.server 8000 --directory dist
 ```
 

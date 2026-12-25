@@ -1,6 +1,7 @@
 import { placeId, readPersonal, togglePlace, owner, progressKey, REPLACE } from './record-scope.mjs';
 import { startAutoSync } from './account.mjs';
 import { mountAccount } from './account-ui.mjs';
+import { mountStorage } from './storage-ui.mjs';
 'use strict';
 const $=id=>document.getElementById(id);
 const map=$('map'), tiles=$('tiles'), pins=$('pins');
@@ -84,5 +85,5 @@ const filterMap=()=>{filter();fit();};$('query').oninput=filter;$('region').onch
 $('clearFilter').onclick=()=>{$('query').value='';$('region').value='';$('category').value='';$('personalFilter').value='';$('sortPlaces').value='date';$('postLocation').value='';filterMap()};
 document.querySelectorAll('.legend-item').forEach(b=>b.onclick=()=>{$('category').value=$('category').value===b.dataset.kind?'':b.dataset.kind;filterMap();});
 const theme=$('theme');try{theme.value=localStorage.getItem('great-scott-theme')||'system';}catch{}function applyTheme(){document.documentElement.dataset.theme=theme.value;try{localStorage.setItem('great-scott-theme',theme.value)}catch{}}theme.onchange=applyTheme;applyTheme();
-mountAccount();startAutoSync();window.addEventListener(REPLACE,filter);window.addEventListener('storage',e=>{if(e.key===progressKey())filter()});
+mountAccount();mountStorage();startAutoSync();window.addEventListener(REPLACE,filter);window.addEventListener('storage',e=>{if(e.key===progressKey())filter()});
 (async()=>{await initKakao();try{const response=await fetch('./places.json',{cache:'no-store'});if(!response.ok)throw Error('Data unavailable');const data=await response.json();const profile=$('sourceProfile');if(profile&&typeof data.source_profile==='string'){try{const url=new URL(data.source_profile);if(url.protocol==='https:'&&['blogpfthumb-phinf.pstatic.net','blogpfthumb-phinf.naver.net'].includes(url.hostname)&&!url.username&&!url.password&&!url.port){profile.referrerPolicy='no-referrer';profile.onload=()=>{profile.hidden=false;};profile.onerror=()=>{profile.hidden=true;};profile.src=url.href;}}catch{}}base=data.places.map(normalize);posts=(data.posts||[]).filter(p=>p&&validUrl(p.url)&&typeof p.title==='string'&&/^zazenna0113\/\d+$/.test(p.id)&&KINDS.includes(p.kind));updateAt=data.updated_at;checkedAt=data.checked_at;syncState=data.sync_status||'pending';syncDetail=data.sync_detail||'';lookupStatus=data.lookup_status||'';}catch{loadError=true;}refresh();fit();const target=new URLSearchParams(location.search).get('place');if(target){const x=all.find(r=>r.url.endsWith('/'+target));if(x)focusPlace(x);}})();
