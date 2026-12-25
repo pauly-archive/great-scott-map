@@ -34,7 +34,7 @@ flowchart LR
 | `scripts/rss_sync.py` | 공개 RSS 읽기와 장소 정리 |
 | `scripts/place_lookup.py` | 글에 적힌 공개 장소 이름을 OpenStreetMap 에서 정확 이름으로 조회 |
 | `scripts/validate_places.py` | 자료 형식 검사 |
-| `scripts/post_pages.py` | 글마다 짧은 정적 미리보기 페이지 만들기 |
+| `scripts/post_pages.py` | 글마다 짧은 정적 미리보기 페이지와 주간 링크 점검용 `routes.json` 만들기 |
 | `scripts/map_config.py` | 카카오맵 키가 있으면 지도 설정에 넣기 |
 | `scripts/stamp_assets.py` | 정적 파일 주소에 판 번호를 붙여 캐시 문제 막기. 모듈은 가져오는 쪽보다 먼저 붙여 모든 파일이 같은 주소로 부릅니다 |
 | `scripts/collect.py` | 블로그 ID 와 글 종류 추정과 글 식별자 도구 |
@@ -49,4 +49,4 @@ flowchart LR
 2. 코드 검사와 Python 테스트와 계정 테스트를 먼저 통과해야 합니다
 3. 마지막으로 배포된 공개 자료를 내려받아 이어받습니다
 4. 공개 RSS 를 읽고 자료를 검사합니다. 매일 실행에서 RSS 동기화가 성공하지 못하면 배포하지 않고 이전 사이트를 그대로 둡니다
-5. 지도 공급자 설정과 글 페이지와 판 번호를 만든 뒤 공식 Pages 액션으로 배포합니다
+5. 지도 공급자 설정과 글 페이지와 `routes.json` 과 판 번호를 만든 뒤 공식 Pages 액션으로 배포합니다

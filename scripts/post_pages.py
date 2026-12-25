@@ -55,6 +55,10 @@ def render(post, places, previous=None, following=None):
 {locations}<nav class="detail-nav" aria-label="이전 글 및 다음 글">{''.join(nav)}</nav><details class="detail-attribution"><summary>출처</summary><p>출처: Great Scott 공개 RSS. 이 페이지는 원본 본문 전체를 복제하지 않습니다.</p></details></main>
 <script src="../../theme.js" defer></script></body></html>'''
 
+def routes(posts):
+    """주간 링크 점검이 200 응답을 기대하는 주소 목록입니다. 첫 화면과 만든 글 페이지만 넣고 바뀌는 값은 넣지 않습니다."""
+    return {"app": "great-scott-map", "routes": [""] + sorted({f"posts/{post_number(p)}/" for p in posts})}
+
 def generate():
     data = json.loads((ROOT/"places.json").read_text(encoding="utf-8"))
     posts = [p for p in data.get("posts", []) if isinstance(p.get("title"), str) and post_number(p)]
@@ -62,7 +66,8 @@ def generate():
         directory = ROOT / "posts" / post_number(post)
         directory.mkdir(parents=True, exist_ok=True)
         (directory/"index.html").write_text(render(post, data.get("places", []), posts[i-1] if i else None, posts[i+1] if i+1 < len(posts) else None), encoding="utf-8")
-    print(f"Generated {len(posts)} RSS detail pages; no original full text or images")
+    (ROOT/"routes.json").write_text(json.dumps(routes(posts), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Generated {len(posts)} RSS detail pages and routes.json; no original full text or images")
 
 if __name__ == "__main__":
     generate()
