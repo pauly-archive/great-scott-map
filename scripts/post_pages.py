@@ -47,12 +47,13 @@ def render(post, places, previous=None, following=None):
         nav.append(f'<a href="../{post_number(following)}/">다음 글: {esc(following["title"])}</a>')
     return f'''<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} | Great Scott 지도</title><link rel="stylesheet" href="../../style.css"></head>
-<body><header><div class="header-inner"><a class="brand-link" href="../../">Great Scott 지도</a><div class="header-actions"><label for="theme">테마</label><select id="theme"><option value="system">시스템</option><option value="light">라이트</option><option value="dark">다크</option></select></div></div></header>
-<main class="detail-main"><a class="back-link" href="../../#posts">게시글 목록</a><article class="detail-box">
+<body><a class="skip-link" href="#main">본문으로 건너뛰기</a><header><div class="header-inner"><a class="brand-link" href="../../">Great Scott 지도</a><div class="header-actions"><label for="theme">테마</label><select id="theme"><option value="system">시스템</option><option value="light">라이트</option><option value="dark">다크</option></select></div></div></header>
+<main class="detail-main" id="main" tabindex="-1"><a class="back-link" href="../../#posts">게시글 목록</a><article class="detail-box">
 <div class="detail-meta"><span class="tag" data-kind="{esc(kind)}">{esc(kind)}</span><span>{date}</span><span>Great Scott</span></div>
 <h1>{title}</h1>{info}<div class="detail-divider"></div><h2>글에서 발췌한 내용</h2>{body}
 <p class="muted detail-foot">공개 RSS에서 확인한 일부 내용입니다. 전체 글은 원본 페이지에서 확인합니다.</p><a class="primary detail-source" href="{esc(post["url"])}" target="_blank" rel="noopener noreferrer">원본 페이지 가기</a></article>
-{locations}<nav class="detail-nav" aria-label="이전 글 및 다음 글">{''.join(nav)}</nav><details class="detail-attribution"><summary>출처</summary><p>출처: Great Scott 공개 RSS. 이 페이지는 원본 본문 전체를 복제하지 않습니다.</p></details></main>
+{locations}<nav class="detail-nav" aria-label="이전 글 및 다음 글">{''.join(nav)}</nav></main>
+<footer class="site-footer detail-footer"><details class="detail-attribution"><summary>출처</summary><p>출처: Great Scott 공개 RSS. 이 페이지는 원본 본문 전체를 복제하지 않습니다.</p></details></footer>
 <script src="../../theme.js" defer></script></body></html>'''
 
 def routes(posts):
