@@ -1,9 +1,11 @@
+import { createSession } from './session.mjs';
 import { APP, OWNER_KEY, REPLACE, onLocalChange, replaceLocal, owner, recordPrefix, records, selectOwner, validateRecords, progressKey, validPersonal, writePersonal, saveItem, statusLog, STORAGE_FULL } from "./record-scope.mjs";
 import { makeBackup, backupText, backupFileName, parseBackup } from "./pauly-common.mjs";
-// 로그인은 이 탭의 sessionStorage 에 둔 Google ID 토큰으로만 유지합니다.
-// 토큰이 끝나거나(발급 뒤 1시간) 탭을 닫으면 풀리고, 사용자가 Google 버튼을 다시 눌러야 합니다.
+
+
 // 자동 다시 로그인(One Tap 자동 선택, 포커스 때 prompt 호출, 쿠키로 세션 잇기)은 쓰지 않습니다. 이 앱은 쿠키를 만들지 않습니다.
 const API_BASE = "https://pauly-api.pauly1234.workers.dev";
+const session = createSession(API_BASE);
 const GOOGLE_CLIENT_ID = "297174594193-r6801jnhgkg6turee9nhutbdujpsqc5s.apps.googleusercontent.com";
 const GSI_SRC = "https://accounts.google.com/gsi/client?hl=ko";
 const TOKEN_KEY = `${APP}:id-token`;
@@ -65,7 +67,7 @@ async function api(token, init, fetcher) {
   if (init.createOnly) headers["If-None-Match"] = "*";
   let res;
   try {
-    res = await fetcher(RECORD_URL, { method: init.method, body: init.body, headers });
+    res = await session.request(token, RECORD_URL, { method: init.method, body: init.body, headers }, fetcher);
   } catch {
     throw new Error("\uC11C\uBC84\uC5D0 \uC5F0\uACB0\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC774 \uBE0C\uB77C\uC6B0\uC800\uC758 \uAE30\uB85D\uC740 \uADF8\uB300\uB85C \uB0A8\uC544 \uC788\uC2B5\uB2C8\uB2E4.");
   }
@@ -89,6 +91,7 @@ async function writeRemote(token, data, baseVersion, fetcher = fetch) {
 }
 const OFF = { enabled: false, email: "", name: "", lastRev: null, lastFingerprint: null, lastSyncedAt: null, status: "off", error: "" };
 function loadToken() {
+  if (session.supported() && session.signal()) return session.peek(owner())?.accessToken ?? null;
   try {
     const raw = sessionStorage.getItem(TOKEN_KEY);
     if (!raw) return null;
@@ -160,6 +163,8 @@ function validToken() {
 }
 /** 지금 탭의 로그인 토큰이 끝나는 시각(초)입니다. 로그인하지 않았거나 끝났으면 null 입니다. */
 function loginExpiry() {
+  if (session.supported() && session.signal()) return session.peek(owner())?.expires ?? null;
+
   const t = validToken();
   return t ? readClaims(t).exp : null;
 }
@@ -337,7 +342,9 @@ async function connect(credential, fetcher = fetch, expectedOwner) {
   connecting = true;
   const { email, name } = readClaims(credential);
   try {
-    const response = await fetcher(`${API_BASE}/api/v1/me`, { headers: { Authorization: `Bearer ${credential}` } });
+    const response = session.supported()
+      ? await session.exchange(credential, () => generation === epoch)
+      : await fetcher(`${API_BASE}/api/v1/me`, { headers: { Authorization: `Bearer ${credential}` } });
     if (response.status === 401) throw new AuthExpired("\uB85C\uADF8\uC778\uC744 \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC5F0\uACB0\uD574 \uC8FC\uC138\uC694.");
     if (!response.ok) throw new Error("\uC11C\uBC84\uC5D0\uC11C \uACC4\uC815\uC744 \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uC740 \uC774 \uBE0C\uB77C\uC6B0\uC800\uC5D0 \uB0A8\uC544 \uC788\uC2B5\uB2C8\uB2E4.");
     const body = await response.json();
@@ -348,7 +355,7 @@ async function connect(credential, fetcher = fetch, expectedOwner) {
     selectOwner(id);
     stateOwner = id;
     const saved = loadState();
-    saveToken(credential);
+    saveToken(session.supported() ? null : credential);
     set({ ...saved, enabled: true, email, name, status: "syncing", error: "" });
     connecting = false;
     await syncNow(fetcher);
@@ -362,6 +369,7 @@ async function connect(credential, fetcher = fetch, expectedOwner) {
   }
 }
 function disconnect() {
+  session.logout();
   generation++;
   connecting = false;
   saveToken(null);
@@ -379,7 +387,7 @@ async function withdraw(opts = {}, fetcher = fetch) {
   try {
     await running;
     if (generation !== epoch || currentOwner !== owner()) throw new Error("\uACC4\uC815\uC774 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4.");
-    const res = await fetcher(RECORD_URL, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    const res = await session.request(token, RECORD_URL, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }, fetcher);
     if (res.status !== 204) throw new Error("\uD0C8\uD1F4\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC7A0\uC2DC \uB4A4 \uB2E4\uC2DC \uD574 \uC8FC\uC138\uC694.");
     if (generation !== epoch || currentOwner !== owner()) return;
     if (opts.clearLocal) {
@@ -401,7 +409,39 @@ function reloadAccount() {
 }
 function startAutoSync(delayMs = 1e3) {
   let timer;
+  let stopped = false;
+  const restore = async () => {
+    if (stopped || connecting || !session.supported() || !session.signal()) return;
+    const epoch = generation;
+    try {
+      const id = await session.restore();
+      if (stopped || epoch !== generation || connecting) return;
+      if (!id) {
+        if (session.signal() === 'off' && owner()) {
+          generation++;
+          selectOwner(null);
+          stateOwner = null;
+          state = { ...OFF };
+          listeners.forEach(l => l());
+        }
+        return;
+      }
+      if (!session.peek(id)) return;
+      if (id !== stateOwner || id !== owner() || !state.enabled) {
+        generation++;
+        stateOwner = id;
+        selectOwner(id);
+        set({ ...loadState(), enabled:true, status:'syncing', error:'' });
+      }
+      if (state.status !== 'conflict') await syncNow();
+    } catch {
+      if (!stopped && generation === epoch && state.enabled && state.status !== 'conflict')
+        set({ status:'error', error:'로그인 연결을 다시 시도합니다. 이 기기의 기록은 유지됩니다.' });
+    }
+  };
+  const resume = () => { void restore(); };
   const trigger = () => {
+    if (session.supported() && session.signal()) { resume(); return; }
     if (!state.enabled || connecting) return;
     if (!validToken()) return;
     void syncNow();
@@ -412,7 +452,19 @@ function startAutoSync(delayMs = 1e3) {
     timer = setTimeout(trigger, delayMs);
   });
   const onStorage = (e) => {
-    if (e.key === OWNER_KEY) {
+    if (e.key === session.key && session.supported()) {
+      generation++;
+      connecting = false;
+      if (!session.peek(owner()) && owner()) {
+        if (session.signal() === "off") selectOwner(null);
+        stateOwner = null;
+        state = { ...OFF };
+        listeners.forEach(l => l());
+      }
+      resume();
+      return;
+    }
+    if (e.key === OWNER_KEY) { if (session.signal() && !session.peek(owner())) queueMicrotask(resume);
       reloadAccount();
       window.dispatchEvent(new Event(APP + ":replaced"));
       return;
@@ -432,8 +484,17 @@ function startAutoSync(delayMs = 1e3) {
   window.addEventListener("storage", onStorage);
   window.addEventListener(APP + ":storage-error", onStorageError);
   document.addEventListener("visibilitychange", onFocus);
+  const refreshTimer = session.supported() ? setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    const token = session.peek(owner());
+    if (!token || token.accessUntil <= Date.now()/1000 + 45) resume();
+  }, 30000) : undefined;
+  window.addEventListener('online', resume);
   onFocus();
   return () => {
+    stopped = true;
+    clearInterval(refreshTimer);
+    window.removeEventListener('online', resume);
     off();
     clearTimeout(timer);
     window.removeEventListener("storage", onStorage);
